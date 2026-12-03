@@ -14,10 +14,12 @@ export class ErroApi extends Error {
 }
 
 async function chamar<T>(caminho: string, opcoes: { method?: string; body?: unknown }, t: string | null, aoSair: () => void): Promise<T> {
+  // FormData (arquivos) vai como está: o navegador monta o multipart.
+  const form = typeof FormData !== 'undefined' && opcoes.body instanceof FormData;
   const res = await fetch('/v1' + caminho, {
     method: opcoes.method ?? (opcoes.body !== undefined ? 'POST' : 'GET'),
-    headers: { ...(opcoes.body !== undefined ? { 'content-type': 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) },
-    body: opcoes.body !== undefined ? JSON.stringify(opcoes.body) : undefined,
+    headers: { ...(opcoes.body !== undefined && !form ? { 'content-type': 'application/json' } : {}), ...(t ? { authorization: `Bearer ${t}` } : {}) },
+    body: form ? (opcoes.body as FormData) : opcoes.body !== undefined ? JSON.stringify(opcoes.body) : undefined,
   });
   if (res.status === 401 && t) aoSair();
   const texto = await res.text();

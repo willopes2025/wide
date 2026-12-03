@@ -10,6 +10,7 @@ RUN npm -w @wide/hub-api run build && cp -r apps/api/src/db/migracoes apps/api/d
  && npm -w @wide/hub-web run build
 
 FROM node:22-alpine
+RUN apk add --no-cache ffmpeg
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./

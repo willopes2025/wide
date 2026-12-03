@@ -16,6 +16,7 @@ import { SuporteController } from './http/suporte.controller';
 import { ProjetosController } from './http/projetos.controller';
 import { SocialController } from './http/social.controller';
 import { WhatsappController } from './http/whatsapp.controller';
+import { ChatController } from './http/chat.controller';
 
 @Controller('saude')
 class SaudeController {
@@ -29,7 +30,7 @@ class SaudeController {
 @Module({
   controllers: [
     SaudeController, AuthController, RecursosController, ClientesController, ComercialController, ContratosController, ProjetosController,
-    ConteudoController, SuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController, SocialController, WhatsappController,
+    ConteudoController, SuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController, SocialController, WhatsappController, ChatController,
   ],
   providers: [{ provide: APP_GUARD, useClass: GuardaLogin }],
 })

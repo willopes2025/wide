@@ -6,7 +6,7 @@ import { api, token } from '../api';
 
 const MENU = [
   { para: '/', rotulo: 'Painel', icone: Gauge, fim: true },
-  { para: '/whatsapp', rotulo: 'WhatsApp', icone: MessageCircle, contador: 'whatsapp' as const },
+  { para: '/whatsapp', rotulo: 'Chat', icone: MessageCircle, contador: 'whatsapp' as const },
   { para: '/comercial', rotulo: 'Comercial', icone: Briefcase },
   { para: '/clientes', rotulo: 'Clientes', icone: Users },
   { para: '/contratos', rotulo: 'Contratos', icone: FileSignature },
@@ -27,9 +27,9 @@ export function Layout() {
   const loc = useLocation();
   useEffect(() => setAberto(false), [loc.pathname]);
   const painel = useQuery({ queryKey: ['painel'], queryFn: () => api('/painel'), refetchInterval: 60_000 });
-  const wa = useQuery({ queryKey: ['wa', 'conversas', 'nao_lidas', ''], queryFn: () => api<{ nao_lidas: number }[]>('/wa/conversas?filtro=nao_lidas&busca='), refetchInterval: 10_000 });
+  const wa = useQuery({ queryKey: ['conversas', 'filtro=nao_lidas'], queryFn: () => api<{ naoLidas: number }[]>('/conversas?filtro=nao_lidas'), refetchInterval: 10_000 });
   const cont = {
-    whatsapp: (wa.data ?? []).reduce((a, c) => a + c.nao_lidas, 0),
+    whatsapp: (wa.data ?? []).reduce((a, c) => a + c.naoLidas, 0),
     aprovacoes: painel.data?.aprovacoes?.length ?? 0,
     chamados: painel.data?.chamados?.filter((c: { status: string }) => c.status === 'aberto').length ?? 0,
     atrasadas: Number(painel.data?.financeiro?.atrasadas ?? 0),

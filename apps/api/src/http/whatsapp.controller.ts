@@ -3,10 +3,9 @@ import type { Response } from 'express';
 import { existsSync } from 'node:fs';
 import { z } from 'zod';
 import { q, q1, registrar } from '../db/conexao';
-import { lerEvolution } from '../servicos/wa/canais';
 import { desconectar } from '../servicos/wa/evolution';
 import { caminhoMidia, linkMidia, linkValido, LIMITE_MIDIA, tipoPorMime } from '../servicos/wa/midia';
-import { conectar, enviar, estadoNumero, garantirConversa, numero, receber, so } from '../servicos/wa/whatsapp';
+import { conectar, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
 import { abrirChamado } from './suporte.controller';
 import { existe, Publico, Sess, Sessao, validar } from './comum';
 
@@ -26,8 +25,14 @@ export class WhatsappController {
     return conectar().catch(erro);
   }
 
+  @Post('numero/receber-no-hub')
+  receberNoHub() {
+    return ligarWebhookExterno().catch(erro);
+  }
+
   @Post('numero/desconectar')
   async sair() {
+    if ((await fonte()).externo) throw new BadRequestException('Este número é o de Configurações › WhatsApp; desconecte por lá.');
     const n = await numero();
     await desconectar(n.id);
     await q(`update wa_numero set estado='close' where id=$1`, [n.id]);
@@ -39,7 +44,7 @@ export class WhatsappController {
   async webhook(@Param('segredo') segredo: string, @Body() body: unknown) {
     const n = await q1('select id from wa_numero where segredo=$1', [segredo]);
     if (!n) throw new BadRequestException('webhook desconhecido');
-    await receber(lerEvolution(body));
+    await receber(await lerWebhook(body));
     return { ok: true };
   }
 

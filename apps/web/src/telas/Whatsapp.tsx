@@ -1,81 +1,212 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Archive, Check, CheckCheck, FileText, LifeBuoy, Paperclip, Pin, Plus, QrCode, Reply, Search, Send, UserPlus, X } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { LifeBuoy, Pin, Plus, QrCode, Search, UserPlus, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, lerArquivo } from '../api';
+import { api } from '../api';
 import { BotaoAcao, Selo, useClientes } from '../componentes/base';
-import { Avatar, Modal, useAviso } from '../componentes/ui';
-import { hora, quando, reais, telefone } from '../formato';
-import { opcoes } from '../rotulos';
+import { Bolha, Compositor, MenuConversa, NovaConversa, rotuloDia } from '../componentes/chat';
+import { Avatar, Modal, useAviso, Vazio } from '../componentes/ui';
+import { quando, reais, telefone } from '../formato';
+import { opcoes, rotulo } from '../rotulos';
+import type { ConversaItem, Mensagem } from '../tiposChat';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
 
+const FILTROS = [
+  { v: '', r: 'Todas' },
+  { v: 'nao_lidas', r: 'Não lidas' },
+  { v: 'leads', r: 'Leads' },
+  { v: 'clientes', r: 'Clientes' },
+  { v: 'sem', r: 'Sem vínculo' },
+  { v: 'arquivadas', r: 'Arquivadas' },
+];
+
+/** Chat do WhatsApp da Wide, no modelo do chat da Aritana: lista | conversa | card do lead/cliente. */
 export function Whatsapp() {
   const { id } = useParams();
   const nav = useNavigate();
   const [filtro, setFiltro] = useState('');
   const [busca, setBusca] = useState('');
   const [nova, setNova] = useState(false);
-  const num = useQuery({ queryKey: ['wa', 'numero'], queryFn: () => api<L>('/wa/numero'), refetchInterval: (q) => (q.state.data?.estado === 'open' ? 60_000 : 4_000) });
-  const lista = useQuery({ queryKey: ['wa', 'conversas', filtro, busca], queryFn: () => api<L[]>(`/wa/conversas?filtro=${filtro}&busca=${encodeURIComponent(busca)}`), refetchInterval: 5_000 });
-  if (num.data && num.data.estado !== 'open') return <Conectar n={num.data} />;
+  const [qr, setQr] = useState(false);
+  const num = useQuery({ queryKey: ['wa', 'numero'], queryFn: () => api<L>('/wa/numero'), refetchInterval: (q) => (q.state.data?.estado === 'open' ? 60_000 : qr ? 4_000 : 30_000) });
+  const params = new URLSearchParams();
+  if (filtro) params.set('filtro', filtro);
+  if (busca.trim()) params.set('busca', busca.trim());
+  const lista = useQuery({ queryKey: ['conversas', params.toString()], queryFn: () => api<ConversaItem[]>(`/conversas?${params}`), refetchInterval: 5_000 });
+  const atual = lista.data?.find((c) => c.id === id);
+  const conectado = num.data?.estado === 'open';
+  useEffect(() => { if (conectado && !num.data?.externo) setQr(false); }, [conectado, num.data?.externo]);
+  const semWebhook = num.data?.externo && num.data?.provedor === 'evolution' && conectado && !num.data?.recebendo;
+
   return (
-    <div className="-mx-4 -my-6 flex h-[calc(100vh-61px)] lg:-mx-8">
-      <aside className="flex w-[320px] shrink-0 flex-col border-r border-linha bg-white max-md:hidden">
-        <div className="space-y-2 border-b border-linha p-3">
+    <div className="-mx-4 -my-6 grid h-[calc(100vh-61px)] grid-cols-[340px_minmax(0,1fr)] lg:-mx-8 xl:grid-cols-[340px_minmax(0,1fr)_320px]">
+      <aside className="flex min-h-0 flex-col border-r border-linha bg-white">
+        <div className="space-y-3 border-b border-linha p-4">
           <div className="flex items-center gap-2">
-            <h1 className="flex-1 text-[19px] font-semibold">WhatsApp</h1>
-            <span className="text-[12px] text-ok">● {telefone(num.data?.telefone)}</span>
-            <button className="btn-principal px-2.5 py-1.5" title="Nova conversa" onClick={() => setNova(true)}><Plus size={16} /></button>
+            <h1 className="flex-1 text-[20px] font-semibold">Chat</h1>
+            <button onClick={() => setQr(true)} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] ${conectado ? 'bg-ok-claro text-ok' : 'bg-wide-claro text-wide-escuro'}`} title="Número da Wide">
+              {conectado ? <Wifi size={13} /> : <WifiOff size={13} />}{conectado ? telefone(num.data?.telefone) || 'conectado' : 'conectar WhatsApp'}
+            </button>
           </div>
-          <div className="relative"><Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" /><input className="campo py-1.5 pl-8 text-[13.5px]" placeholder="Buscar" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
-          <div className="flex gap-1 text-[12.5px]">
-            {[['', 'Todas'], ['nao_lidas', 'Não lidas'], ['leads', 'Leads'], ['clientes', 'Clientes'], ['arquivadas', 'Arquivo']].map(([v, t]) => (
-              <button key={v} className={`rounded-full px-2.5 py-1 ${filtro === v ? 'bg-tinta text-white' : 'bg-papel text-apoio'}`} onClick={() => setFiltro(v)}>{t}</button>
+          {semWebhook && <button onClick={() => setQr(true)} className="w-full rounded-bloco bg-wide-claro px-3 py-2 text-left text-[13px] text-wide-escuro">As mensagens do número ainda vão para outro sistema. Toque para receber no Hub.</button>}
+          <div className="flex gap-2">
+            <div className="relative flex-1">
+              <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" />
+              <input className="campo pl-9" placeholder="Nome, empresa ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
+            </div>
+            <button className="btn-principal h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Nova conversa" aria-label="Nova conversa" onClick={() => setNova(true)}><Plus size={19} /></button>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {FILTROS.map((f) => (
+              <button key={f.v} onClick={() => setFiltro(f.v)} className={`rounded-full px-3 py-1 text-[13px] ${filtro === f.v ? 'bg-tinta text-white' : 'bg-papel text-apoio hover:text-tinta'}`}>{f.r}</button>
             ))}
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto rolagem">
-          {(lista.data ?? []).map((c) => (
-            <button key={c.id} onClick={() => nav(`/whatsapp/${c.id}`)} className={`flex w-full gap-2.5 border-b border-linha/60 px-3 py-2.5 text-left ${id === c.id ? 'bg-papel' : 'hover:bg-papel/60'}`}>
-              <Avatar nome={c.nome ?? c.telefone} cor={c.cliente_cor ?? (c.lead_id ? '#A6600A' : '#62626B')} tamanho={38} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="flex-1 truncate text-[14px] font-medium">{c.nome ?? telefone(c.telefone)}</span>
-                  {c.fixada && <Pin size={12} className="text-suave" />}
-                  <span className="text-[11px] text-suave">{quando(c.ultima_em)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <span className="flex-1 truncate text-[12.5px] text-apoio">{c.ultima_previa}</span>
-                  {c.nao_lidas > 0 && <span className="rounded-full bg-ok px-1.5 text-[11px] font-semibold text-white">{c.nao_lidas}</span>}
-                </div>
-                <div className="mt-0.5 text-[11.5px]">{c.cliente_nome ? <span style={{ color: c.cliente_cor }}>● {c.cliente_nome}</span> : c.lead_id ? <span className="text-alerta">● lead · {opcoes('lead').find((o) => o.v === c.lead_etapa)?.t}</span> : <span className="text-suave">sem vínculo</span>}</div>
-              </div>
-            </button>
-          ))}
-          {lista.data && !lista.data.length && <div className="p-6 text-center text-[13px] text-apoio">Nenhuma conversa aqui.</div>}
-        </div>
+        <ul className="min-h-0 flex-1 overflow-y-auto rolagem">
+          {lista.data?.length === 0 && <Vazio titulo="Nenhuma conversa aqui" texto={conectado ? 'Quando alguém mandar mensagem para o WhatsApp da Wide, aparece nesta lista.' : 'Conecte o WhatsApp da Wide para as conversas chegarem aqui.'} acao={!conectado ? <button className="btn-principal" onClick={() => setQr(true)}>Conectar WhatsApp</button> : undefined} />}
+          {lista.data?.map((c) => {
+            const cor = c.clienteCor ?? (c.leadId ? '#A6600A' : '#9A9AA3');
+            return (
+              <li key={c.id}>
+                <button onClick={() => nav(`/whatsapp/${c.id}`)} className={`flex w-full gap-3 border-b border-linha/70 py-3 pl-3 pr-4 text-left transition ${c.id === id ? 'bg-papel' : 'hover:bg-papel/60'}`} style={{ boxShadow: `inset 3px 0 0 ${cor}` }}>
+                  <Avatar nome={c.nome ?? c.telefone} cor={cor} tamanho={40} />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      {c.fixada && <Pin size={13} className="shrink-0 self-center text-suave" />}
+                      <span className={`truncate ${c.naoLidas ? 'font-semibold' : 'font-medium'}`}>{c.nome ?? telefone(c.telefone)}</span>
+                      <span className="ml-auto shrink-0 text-[12px] text-suave">{quando(c.ultimaMensagemEm)}</span>
+                    </div>
+                    <div className="mt-0.5 flex items-center gap-2">
+                      <span className={`truncate text-[13.5px] ${c.naoLidas ? 'text-tinta' : 'text-apoio'}`}>{c.ultimoTexto ?? '—'}</span>
+                      {c.naoLidas > 0 && <span className="ml-auto shrink-0 rounded-full bg-wide px-1.5 text-[11.5px] font-semibold text-white">{c.naoLidas}</span>}
+                    </div>
+                    <div className="mt-1.5 truncate text-[12px]">
+                      {c.clienteNome ? <span style={{ color: c.clienteCor ?? undefined }}>● {c.clienteNome}</span> : c.leadId ? <span className="text-alerta">● Lead · {rotulo('lead', c.leadEtapa)}</span> : <span className="text-suave">sem vínculo</span>}
+                    </div>
+                  </div>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
       </aside>
-      <section className="flex min-w-0 flex-1 flex-col bg-[#F3F1EC]">{id ? <Conversa id={id} /> : <div className="m-auto text-apoio">Escolha uma conversa.</div>}</section>
-      <NovaConversa aberto={nova} fechar={() => setNova(false)} />
+
+      {id ? <ConversaChat key={id} id={id} item={atual} conectado={conectado} aoExcluir={() => nav('/whatsapp')} abrirQr={() => setQr(true)} /> : (
+        <section className="grid place-items-center bg-[#efeae2]"><Vazio titulo="Escolha uma conversa" texto="As conversas do WhatsApp da Wide ficam aqui, ligadas aos leads e clientes." /></section>
+      )}
+      {id && <div className="hidden min-h-0 overflow-y-auto border-l border-linha bg-white xl:block"><CardLateral id={id} /></div>}
+
+      <NovaConversa aberto={nova} fechar={() => setNova(false)} abrir={(x) => nav(`/whatsapp/${x}`)} />
+      <Modal titulo="WhatsApp da Wide" aberto={qr} fechar={() => setQr(false)}>{num.data && <Conectar n={num.data} />}</Modal>
     </div>
   );
 }
 
-function Conectar({ n }: { n: L }) {
+function ConversaChat({ id, item, conectado, aoExcluir, abrirQr }: { id: string; item?: ConversaItem; conectado: boolean; aoExcluir: () => void; abrirQr: () => void }) {
   const qc = useQueryClient();
+  const avisar = useAviso();
+  const [citando, setCitando] = useState<Mensagem | null>(null);
+  const [renomeando, setRenomeando] = useState<string | null>(null);
+  const area = useRef<HTMLDivElement>(null);
+  const noFim = useRef(true);
+  const q = useQuery({ queryKey: ['conversa', id], queryFn: () => api<{ conversa: { naoLidas: number; telefone: string; nomeContato: string | null; fixada: boolean }; mensagens: Mensagem[] }>(`/conversas/${id}`), refetchInterval: 4_000 });
+  const total = q.data?.mensagens.length ?? 0;
+  const ultimaId = q.data?.mensagens[total - 1]?.id;
+  useEffect(() => { const el = area.current; if (el && noFim.current) el.scrollTop = el.scrollHeight; }, [ultimaId, total]);
+  useEffect(() => { if (q.data?.conversa.naoLidas) api(`/conversas/${id}/lida`, { method: 'POST' }).then(() => qc.invalidateQueries({ queryKey: ['conversas'] })); }, [q.data?.conversa.naoLidas, id, qc]);
+  const atualizar = () => { qc.invalidateQueries({ queryKey: ['conversa', id] }); qc.invalidateQueries({ queryKey: ['conversas'] }); };
+  const reagir = useMutation({ mutationFn: ({ m, emoji }: { m: Mensagem; emoji: string }) => api(`/mensagens/${m.id}/reagir`, { body: { emoji } }), onSuccess: atualizar, onError: (e) => avisar((e as Error).message, 'erro') });
+  const apagar = useMutation({ mutationFn: (m: Mensagem) => api(`/mensagens/${m.id}`, { method: 'DELETE' }), onSuccess: () => { avisar('Mensagem apagada para todos.'); atualizar(); }, onError: (e) => avisar((e as Error).message, 'erro') });
+  const renomear = useMutation({ mutationFn: (nome: string) => api(`/conversas/${id}/contato`, { method: 'PATCH', body: { nome } }), onSuccess: () => { setRenomeando(null); atualizar(); }, onError: (e) => avisar((e as Error).message, 'erro') });
+  const d = q.data;
+  const nome = item?.nome ?? d?.conversa.nomeContato ?? telefone(d?.conversa.telefone);
   return (
-    <div className="mx-auto max-w-lg">
-      <h1 className="mb-1 text-[28px] font-semibold">WhatsApp da Wide</h1>
-      <p className="mb-5 text-apoio">Conecte o número da Wide por QR code. As conversas viram o CRM: quem já é cliente cai no cliente, quem é novo vira lead no Comercial.</p>
-      <div className="bloco grid place-items-center p-6 text-center">
+    <section className="flex min-h-0 flex-col bg-[#efeae2]">
+      <header className="flex items-center gap-3 border-b border-linha bg-white px-5 py-2.5">
+        <Avatar nome={nome} cor={item?.clienteCor ?? (item?.leadId ? '#A6600A' : '#62626B')} />
+        <div className="min-w-0 flex-1">
+          {renomeando !== null ? (
+            <form className="flex items-center gap-2" onSubmit={(e) => { e.preventDefault(); if (renomeando.trim()) renomear.mutate(renomeando.trim()); }}>
+              <input autoFocus className="campo py-1.5" value={renomeando} maxLength={120} onChange={(e) => setRenomeando(e.target.value)} />
+              <button className="btn-principal px-3 py-1.5">Salvar</button>
+              <button type="button" className="btn-fantasma px-2 py-1.5" onClick={() => setRenomeando(null)}>Cancelar</button>
+            </form>
+          ) : <div className="flex items-center gap-1.5 truncate font-display text-[17px] font-medium">{d?.conversa.fixada && <Pin size={14} className="text-suave" />}{nome}</div>}
+          <div className="truncate text-[13px] text-apoio">{telefone(d?.conversa.telefone)}{item?.clienteNome ? ` · ${item.clienteNome}` : item?.leadId ? ' · lead' : ''}</div>
+        </div>
+        {d && <MenuConversa id={id} nome={nome} telefone={d.conversa.telefone} fixada={d.conversa.fixada} mensagens={d.mensagens} admin aoExcluir={aoExcluir} renomear={() => setRenomeando(nome)} />}
+      </header>
+      <div ref={area} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 rolagem sm:px-8" onScroll={(e) => { const el = e.currentTarget; noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
+        <div className="mx-auto flex max-w-3xl flex-col gap-1.5">
+          {d?.mensagens.map((m, i) => {
+            const dia = rotuloDia(m.criadoEm);
+            const novoDia = i === 0 || rotuloDia(d.mensagens[i - 1].criadoEm) !== dia;
+            return (
+              <div key={m.id} className={m.reacoes?.length ? 'mb-3' : ''}>
+                {novoDia && <div className="my-2 flex justify-center"><span className="rounded-lg bg-white/90 px-3 py-1 text-[12px] font-medium text-apoio shadow-sm first-letter:uppercase">{dia}</span></div>}
+                <Bolha m={m} nomeContato={nome} podeAgir={conectado} citar={setCitando} reagir={(x, emoji) => reagir.mutate({ m: x, emoji })} apagar={(x) => apagar.mutate(x)} avisar={(t) => avisar(t)} />
+              </div>
+            );
+          })}
+          {d && d.mensagens.length === 0 && <div className="mx-auto mt-10 rounded-xl bg-white/90 px-4 py-3 text-center text-[13.5px] text-apoio shadow-sm">Conversa nova. Escreva a primeira mensagem abaixo.</div>}
+        </div>
+      </div>
+      {d && (
+        <Compositor conversaId={id} empresaId="wide" bloqueado={!conectado} nomeContato={nome} citando={citando} limparCitacao={() => setCitando(null)} aoEnviar={() => { noFim.current = true; }}
+          aviso={!conectado ? <div className="mb-2 flex items-center gap-2 rounded-xl bg-alerta-claro px-3 py-2 text-[13px] text-alerta">O WhatsApp da Wide está desconectado. Dá para anotar; para enviar, <button className="underline" onClick={abrirQr}>conecte o número</button>.</div> : null} />
+      )}
+    </section>
+  );
+}
+
+function CardLateral({ id }: { id: string }) {
+  const q = useQuery({ queryKey: ['wa', 'conversa', id], queryFn: () => api<L>(`/wa/conversas/${id}`), refetchInterval: 15_000 });
+  if (!q.data) return null;
+  return <Lateral c={q.data} />;
+}
+
+export function Conectar({ n }: { n: L }) {
+  const qc = useQueryClient();
+  if (n.externo) {
+    return (
+      <div className="space-y-4">
+        <p className="text-apoio">O chat usa o WhatsApp de Configurações › WhatsApp ({n.provedor === 'zapi' ? 'Z-API' : 'Evolution'}, instância <b>{n.instancia}</b>). Não precisa ler QR code aqui.</p>
+        <div className="rounded-bloco bg-papel p-4 text-[14px]">
+          {n.erro ? <p className="text-wide">Não consegui falar com o servidor: {n.erro}</p>
+            : n.estado === 'open' ? <p className="font-medium text-ok">Conectado{n.telefone ? `: ${telefone(n.telefone)}` : ''} {n.nomePerfil ? `(${n.nomePerfil})` : ''}</p>
+            : n.qr ? <div className="grid place-items-center"><img src={n.qr} alt="QR code" className="h-56 w-56" /><p className="mt-2">O número caiu na instância. Leia o QR code para reconectar.</p></div>
+            : <p className="text-wide">Instância desconectada ({n.estado}).</p>}
+        </div>
+        {n.provedor === 'evolution' && (
+          <div className="rounded-bloco border border-linha p-4 text-[14px]">
+            <div className="font-medium">Receber as mensagens no Hub</div>
+            {n.recebendo ? <p className="mt-1 text-ok">Ligado: as mensagens novas já chegam aqui.</p> : (
+              <>
+                <p className="mt-1 text-apoio">Hoje a instância manda as mensagens para: <span className="break-all font-mono text-[12.5px]">{n.webhookAtual || 'nenhum lugar'}</span></p>
+                <p className="mt-1 text-apoio">Ligando, ela passa a mandar para o Hub. Se esse endereço acima é de outro sistema (Widezap, robô etc.), ele deixa de receber.</p>
+                <div className="mt-3"><BotaoAcao rotulo="Receber no Hub" classe="btn-principal" caminho="/wa/numero/receber-no-hub" confirmar={n.webhookAtual ? `Trocar o webhook da instância ${n.instancia} (${n.webhookAtual}) pelo do Hub?` : undefined} aoTerminar={() => qc.invalidateQueries({ queryKey: ['wa'] })} ok="Pronto: as mensagens novas chegam no Hub." /></div>
+              </>
+            )}
+          </div>
+        )}
+        {n.provedor === 'zapi' && <p className="text-[13px] text-apoio">Na Z-API, em Webhooks › Ao receber, cole: <span className="break-all font-mono">{n.webhookNosso}</span></p>}
+      </div>
+    );
+  }
+  return (
+    <div>
+      <p className="mb-4 text-apoio">Conecte o número da Wide por QR code. As conversas viram o CRM: quem já é cliente cai no cliente, quem é novo vira lead no Comercial.</p>
+      <div className="grid place-items-center rounded-bloco bg-papel p-6 text-center">
         {!n.instalado ? <p className="text-apoio">O servidor de QR code ainda não está instalado nesta VPS.</p> : n.qr ? (
           <>
             <img src={n.qr} alt="QR code" className="h-64 w-64" />
             <p className="mt-3 text-[14px]">No celular: WhatsApp › Aparelhos conectados › Conectar um aparelho.</p>
             <p className="mt-1 text-[12.5px] text-suave">A tela atualiza sozinha quando conectar.</p>
           </>
+        ) : n.estado === 'open' ? (
+          <div className="space-y-3"><p className="font-medium text-ok">Conectado: {telefone(n.telefone)} {n.nomePerfil ? `(${n.nomePerfil})` : ''}</p><BotaoAcao rotulo="Desconectar" classe="btn-leve" caminho="/wa/numero/desconectar" confirmar="Desconectar o WhatsApp da Wide do Hub?" /></div>
         ) : (
           <>
             <QrCode size={48} className="mb-3 text-suave" />
@@ -88,82 +219,13 @@ function Conectar({ n }: { n: L }) {
   );
 }
 
-function Conversa({ id }: { id: string }) {
-  const qc = useQueryClient();
-  const avisar = useAviso();
-  const q = useQuery({ queryKey: ['wa', 'conversa', id], queryFn: () => api<L>(`/wa/conversas/${id}`), refetchInterval: 4_000 });
-  const [texto, setTexto] = useState('');
-  const [arquivo, setArquivo] = useState<{ nome: string; base64: string; tipo: string } | null>(null);
-  const [citar, setCitar] = useState<L | null>(null);
-  const [enviando, setEnviando] = useState(false);
-  const fimRef = useRef<HTMLDivElement>(null);
-  const qtd = q.data?.mensagens?.length ?? 0;
-  useEffect(() => fimRef.current?.scrollIntoView(), [qtd, id]);
-  if (!q.data) return <div className="m-auto text-apoio">Carregando…</div>;
-  const c = q.data;
-  const mandar = async () => {
-    if (!texto.trim() && !arquivo) return;
-    setEnviando(true);
-    try {
-      await api(`/wa/conversas/${id}/enviar`, { body: { texto: texto || undefined, arquivo: arquivo ?? undefined, citar: citar ? { idExterno: citar.id_externo, minha: citar.minha, texto: citar.texto } : undefined } });
-      setTexto(''); setArquivo(null); setCitar(null);
-      qc.invalidateQueries({ queryKey: ['wa'] });
-    } catch (e) { avisar((e as Error).message, 'erro'); } finally { setEnviando(false); }
-  };
-  return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="flex items-center gap-3 border-b border-linha bg-white px-4 py-2.5">
-          <Avatar nome={c.nome ?? c.telefone} cor={c.cliente_cor ?? '#62626B'} tamanho={36} />
-          <div className="min-w-0 flex-1"><div className="truncate font-medium">{c.nome ?? telefone(c.telefone)}</div><div className="text-[12px] text-apoio">{telefone(c.telefone)}</div></div>
-          <button className="btn-fantasma px-2" title={c.fixada ? 'Desafixar' : 'Fixar'} onClick={async () => { await api(`/wa/conversas/${id}/arquivar`, { body: { fixada: !c.fixada } }); qc.invalidateQueries({ queryKey: ['wa'] }); }}><Pin size={16} /></button>
-          <button className="btn-fantasma px-2" title={c.arquivada ? 'Desarquivar' : 'Arquivar'} onClick={async () => { await api(`/wa/conversas/${id}/arquivar`, { body: { arquivada: !c.arquivada } }); qc.invalidateQueries({ queryKey: ['wa'] }); }}><Archive size={16} /></button>
-        </header>
-        <div className="flex-1 space-y-1.5 overflow-y-auto px-4 py-3 rolagem">
-          {c.mensagens.map((m: L) => (
-            <div key={m.id} className={`group flex ${m.minha ? 'justify-end' : 'justify-start'}`}>
-              <div className={`relative max-w-[72%] rounded-xl px-3 py-1.5 text-[14px] shadow-sm ${m.minha ? 'bg-[#DCF8C6]' : 'bg-white'} ${m.apagada ? 'italic opacity-60' : ''}`}>
-                {m.cita_id_externo && <div className="mb-1 rounded border-l-2 border-ok bg-black/5 px-2 py-0.5 text-[12px] text-apoio">{c.mensagens.find((x: L) => x.id_externo === m.cita_id_externo)?.texto ?? 'mensagem citada'}</div>}
-                {m.url && m.tipo === 'imagem' && <a href={m.url} target="_blank" rel="noreferrer"><img src={m.url} className="mb-1 max-h-72 rounded-lg" alt="" /></a>}
-                {m.url && m.tipo === 'video' && <video src={m.url} controls className="mb-1 max-h-72 rounded-lg" />}
-                {m.url && m.tipo === 'audio' && <audio src={m.url} controls className="mb-1 w-64" />}
-                {m.url && m.tipo === 'documento' && <a href={m.url} target="_blank" rel="noreferrer" className="mb-1 flex items-center gap-1.5 underline"><FileText size={15} />{m.midia_nome ?? 'documento'}</a>}
-                {!m.url && m.tipo !== 'texto' && <div className="text-[12px] text-suave">[{m.tipo}]</div>}
-                {m.apagada ? <span>mensagem apagada</span> : m.texto && <span className="whitespace-pre-wrap break-words">{m.texto}</span>}
-                <span className="ml-2 inline-flex items-center gap-0.5 align-bottom text-[10.5px] text-suave">
-                  {m.minha && m.autor && m.autor !== 'celular' && <span className="mr-1">{m.autor}</span>}
-                  {hora(m.quando)}
-                  {m.minha && (m.status === 'lida' ? <CheckCheck size={13} className="text-[#34B7F1]" /> : m.status === 'entregue' ? <CheckCheck size={13} /> : m.status === 'falhou' ? <X size={13} className="text-wide" /> : <Check size={13} />)}
-                </span>
-                {(m.reacoes ?? []).length > 0 && <span className="absolute -bottom-2.5 right-2 rounded-full bg-white px-1 text-[12px] shadow">{m.reacoes.map((r: L) => r.emoji).join('')}</span>}
-                <button className="absolute -top-2 right-1 hidden rounded-full bg-white p-0.5 shadow group-hover:block" title="Responder citando" onClick={() => setCitar(m)}><Reply size={12} /></button>
-              </div>
-            </div>
-          ))}
-          <div ref={fimRef} />
-        </div>
-        <footer className="border-t border-linha bg-white p-3">
-          {citar && <div className="mb-2 flex items-center gap-2 rounded-lg bg-papel px-3 py-1.5 text-[12.5px]"><Reply size={13} /><span className="flex-1 truncate">{citar.texto ?? `[${citar.tipo}]`}</span><button onClick={() => setCitar(null)}><X size={13} /></button></div>}
-          {arquivo && <div className="mb-2 flex items-center gap-2 rounded-lg bg-papel px-3 py-1.5 text-[12.5px]"><Paperclip size={13} /><span className="flex-1 truncate">{arquivo.nome}</span><button onClick={() => setArquivo(null)}><X size={13} /></button></div>}
-          <div className="flex items-end gap-2">
-            <label className="btn-fantasma cursor-pointer px-2" title="Anexar"><Paperclip size={18} /><input type="file" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setArquivo(await lerArquivo(f)); e.target.value = ''; }} /></label>
-            <textarea className="campo max-h-40 min-h-[42px] flex-1 resize-none py-2.5" rows={1} placeholder={arquivo ? 'Legenda (opcional)' : 'Mensagem'} value={texto} onChange={(e) => setTexto(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); mandar(); } }} />
-            <button className="btn-principal px-3 py-2.5" disabled={enviando} onClick={mandar}><Send size={16} /></button>
-          </div>
-        </footer>
-      </div>
-      <Lateral c={c} />
-    </div>
-  );
-}
-
 function Lateral({ c }: { c: L }) {
   const qc = useQueryClient();
   const nav = useNavigate();
   const clientes = useClientes();
   const atualizarLead = async (body: L) => { await api(`/r/leads/${c.lead_id}`, { method: 'PATCH', body }); qc.invalidateQueries({ queryKey: ['wa'] }); };
   return (
-    <aside className="w-[300px] shrink-0 space-y-4 overflow-y-auto border-l border-linha bg-white p-4 text-[14px] max-xl:hidden">
+    <aside className="space-y-4 p-4 text-[14px]">
       {c.cliente_id ? (
         <div>
           <div className="rotulo">Cliente</div>
@@ -204,18 +266,3 @@ function Lateral({ c }: { c: L }) {
   );
 }
 
-function NovaConversa({ aberto, fechar }: { aberto: boolean; fechar: () => void }) {
-  const nav = useNavigate();
-  const avisar = useAviso();
-  const [d, setD] = useState({ telefone: '', nome: '', texto: '' });
-  return (
-    <Modal titulo="Nova conversa" aberto={aberto} fechar={fechar}>
-      <form className="space-y-3" onSubmit={async (e) => { e.preventDefault(); try { const r = await api<{ id: string }>('/wa/nova', { body: d }); fechar(); setD({ telefone: '', nome: '', texto: '' }); nav(`/whatsapp/${r.id}`); } catch (err) { avisar((err as Error).message, 'erro'); } }}>
-        <input className="campo" placeholder="WhatsApp com DDD" required value={d.telefone} onChange={(e) => setD({ ...d, telefone: e.target.value })} />
-        <input className="campo" placeholder="Nome (opcional)" value={d.nome} onChange={(e) => setD({ ...d, nome: e.target.value })} />
-        <textarea className="campo min-h-[90px]" placeholder="Mensagem" required value={d.texto} onChange={(e) => setD({ ...d, texto: e.target.value })} />
-        <div className="flex justify-end"><button className="btn-principal">Enviar</button></div>
-      </form>
-    </Modal>
-  );
-}
