@@ -49,7 +49,7 @@ const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destin
     ],
   },
   whatsapp: {
-    texto: 'Número que manda códigos, links e avisos aos clientes. Evolution API (QR code) ou Z-API.',
+    texto: 'Se o número da Wide estiver conectado no menu WhatsApp (QR code), os avisos saem por ele e nada aqui é necessário. Use estes campos só para um número externo (Evolution ou Z-API).',
     teste: 'destino',
     campos: [
       { k: 'provedor', r: 'Provedor', tipo: 'opcoes', opcoes: [{ v: 'evolution', t: 'Evolution API' }, { v: 'zapi', t: 'Z-API' }] },

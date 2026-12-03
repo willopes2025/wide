@@ -21,6 +21,13 @@ export async function enviarWhatsapp(numero: string, texto: string): Promise<{ o
   const tel = (numero ?? '').replace(/\D/g, '');
   if (!tel) return { ok: false, erro: 'sem número' };
   const destino = tel.length <= 11 ? '55' + tel : tel;
+  // Número da Wide conectado no próprio Hub (CRM): manda por ele e a mensagem fica na conversa.
+  try {
+    const { enviarPeloHub } = await import('./wa/whatsapp');
+    if (await enviarPeloHub(destino, texto)) return log('whatsapp', destino, texto.slice(0, 60), true);
+  } catch (e) {
+    if (!c.url || !c.token) return log('whatsapp', destino, texto.slice(0, 60), false, (e as Error).message);
+  }
   if (!c.url || !c.token) return log('whatsapp', destino, texto.slice(0, 60), false, 'WhatsApp não configurado');
   try {
     let r: Response;

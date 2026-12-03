@@ -16,6 +16,7 @@ import { Painel } from './telas/Painel';
 import { Produtos } from './telas/Produtos';
 import { Relatorio } from './telas/Relatorio';
 import { Redes } from './telas/Redes';
+import { Whatsapp } from './telas/Whatsapp';
 import { Suporte } from './telas/Suporte';
 import { Tarefas } from './telas/Tarefas';
 import { Trafego } from './telas/Trafego';
@@ -37,6 +38,8 @@ export function App() {
           <Route element={<Protegido />}>
             <Route index element={<Painel />} />
             <Route path="comercial" element={<Comercial />} />
+            <Route path="whatsapp" element={<Whatsapp />} />
+            <Route path="whatsapp/:id" element={<Whatsapp />} />
             <Route path="clientes" element={<Clientes />} />
             <Route path="clientes/:id" element={<ClienteFicha />} />
             <Route path="contratos" element={<Contratos />} />

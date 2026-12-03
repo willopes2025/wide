@@ -29,6 +29,7 @@ EOT
   echo "==> Senha inicial do painel (contato@wideic.com): $SENHA"
 fi
 mkdir -p dados backups
+grep -q '^EVOLUTION_KEY=' .env || echo "EVOLUTION_KEY=$(openssl rand -hex 24)" >> .env
 
 # Liga o Hub ao servidor de Postagens (mesma VPS): chave dos tokens e chave do MCP.
 SOC=/opt/wide-social-mcp/.env
@@ -37,6 +38,12 @@ if [ -f "$SOC" ]; then
   grep -q '^POSTAGENS_TOKEN=' .env || echo "POSTAGENS_TOKEN=$(grep '^MCP_API_KEY=' $SOC | cut -d= -f2-)" >> .env
   grep -q '^GRAPH_VERSION=' .env || echo "GRAPH_VERSION=$(grep '^GRAPH_VERSION=' $SOC | cut -d= -f2- || echo v25.0)" >> .env
 fi
+
+echo "==> Banco do WhatsApp (Evolution)"
+docker compose -f docker-compose.prod.yml up -d db
+for i in $(seq 1 30); do docker compose -f docker-compose.prod.yml exec -T db pg_isready -q && break; sleep 2; done
+docker compose -f docker-compose.prod.yml exec -T db psql -U wide -d wide_hub -tc "select 1 from pg_database where datname='evolution'" | grep -q 1 \
+  || docker compose -f docker-compose.prod.yml exec -T db psql -U wide -d wide_hub -c "create database evolution"
 
 echo "==> Construindo e subindo"
 docker compose -f docker-compose.prod.yml up -d --build

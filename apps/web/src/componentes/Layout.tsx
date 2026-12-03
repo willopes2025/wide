@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query';
-import { BarChart3, Briefcase, CalendarDays, CheckSquare, FileSignature, Gauge, KeyRound, LifeBuoy, LogOut, Megaphone, Menu, Package, Rocket, Search, Settings, Users, Wallet, X } from 'lucide-react';
+import { BarChart3, Briefcase, MessageCircle, CalendarDays, CheckSquare, FileSignature, Gauge, KeyRound, LifeBuoy, LogOut, Megaphone, Menu, Package, Rocket, Search, Settings, Users, Wallet, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api, token } from '../api';
 
 const MENU = [
   { para: '/', rotulo: 'Painel', icone: Gauge, fim: true },
+  { para: '/whatsapp', rotulo: 'WhatsApp', icone: MessageCircle, contador: 'whatsapp' as const },
   { para: '/comercial', rotulo: 'Comercial', icone: Briefcase },
   { para: '/clientes', rotulo: 'Clientes', icone: Users },
   { para: '/contratos', rotulo: 'Contratos', icone: FileSignature },
@@ -26,7 +27,9 @@ export function Layout() {
   const loc = useLocation();
   useEffect(() => setAberto(false), [loc.pathname]);
   const painel = useQuery({ queryKey: ['painel'], queryFn: () => api('/painel'), refetchInterval: 60_000 });
+  const wa = useQuery({ queryKey: ['wa', 'conversas', 'nao_lidas', ''], queryFn: () => api<{ nao_lidas: number }[]>('/wa/conversas?filtro=nao_lidas&busca='), refetchInterval: 10_000 });
   const cont = {
+    whatsapp: (wa.data ?? []).reduce((a, c) => a + c.nao_lidas, 0),
     aprovacoes: painel.data?.aprovacoes?.length ?? 0,
     chamados: painel.data?.chamados?.filter((c: { status: string }) => c.status === 'aberto').length ?? 0,
     atrasadas: Number(painel.data?.financeiro?.atrasadas ?? 0),

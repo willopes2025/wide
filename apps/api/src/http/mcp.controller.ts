@@ -5,7 +5,15 @@ import { gravar, listar } from './recursos';
 import { abrirChamado } from './suporte.controller';
 import { decidirPost } from './conteudo.controller';
 import { PainelController } from './painel.controller';
-import { ultimoRetrato } from '../servicos/social';
+import { atualizarDesempenho, ultimoRetrato } from '../servicos/social';
+import { RECURSOS, excluir, obter } from './recursos';
+import { enviar as enviarWa, garantirConversa } from '../servicos/wa/whatsapp';
+import { ComercialController } from './comercial.controller';
+import { ContratosController } from './contratos.controller';
+import { ConteudoController } from './conteudo.controller';
+import { SuporteController } from './suporte.controller';
+import { SocialController } from './social.controller';
+import { enviarAoAsaas, marcarPaga, gerarRecorrencias } from '../servicos/financeiro';
 
 /**
  * MCP do Hub Wide: o Claude conversa com o sistema (Streamable HTTP, JSON-RPC).
@@ -19,7 +27,99 @@ async function clientePorNome(nome?: string) {
   return c;
 }
 
+const NOMES = Object.keys(RECURSOS);
+const DESCR_RECURSOS = Object.entries(RECURSOS).map(([k, r]) => `${k}: ${Object.keys(r.colunas).join(', ')}`).join(' | ');
+const SESSAO_MCP = { usuarioId: 'mcp', nome: 'Claude', email: '' };
+
 const FERRAMENTAS: { name: string; description: string; inputSchema: object; fazer: (a: Args) => Promise<unknown> }[] = [
+  // ------------------------------------------------ acesso genérico a tudo
+  {
+    name: 'listar_registros',
+    description: `Lista registros de qualquer cadastro do Hub com filtros (coluna=valor; vários valores separados por vírgula; "busca" para texto). Cadastros e colunas: ${DESCR_RECURSOS}. Valores em centavos; datas AAAA-MM-DD.`,
+    inputSchema: { type: 'object', properties: { recurso: { type: 'string', enum: NOMES }, filtros: { type: 'object', additionalProperties: { type: 'string' } }, limite: { type: 'number' } }, required: ['recurso'] },
+    fazer: async (a) => (await listar(a.recurso, a.filtros ?? {})).slice(0, a.limite ?? 100),
+  },
+  {
+    name: 'ver_registro',
+    description: 'Um registro de qualquer cadastro pelo id.',
+    inputSchema: { type: 'object', properties: { recurso: { type: 'string', enum: NOMES }, id: { type: 'string' } }, required: ['recurso', 'id'] },
+    fazer: (a) => obter(a.recurso, a.id),
+  },
+  {
+    name: 'salvar_registro',
+    description: 'Cria (sem id) ou atualiza (com id) um registro de qualquer cadastro: clientes, contatos, leads, propostas, contratos, projetos, etapas, posts, planejamentos, campanhas, chamados, horas, mensalidades, cobranças, custos, assinaturas SaaS, tarefas, serviços. Valores em centavos.',
+    inputSchema: { type: 'object', properties: { recurso: { type: 'string', enum: NOMES }, id: { type: 'string' }, dados: { type: 'object' } }, required: ['recurso', 'dados'] },
+    fazer: (a) => gravar(a.recurso, a.dados ?? {}, a.id),
+  },
+  {
+    name: 'excluir_registro',
+    description: 'Exclui um registro (só use quando o Wil pedir).',
+    inputSchema: { type: 'object', properties: { recurso: { type: 'string', enum: NOMES }, id: { type: 'string' } }, required: ['recurso', 'id'] },
+    fazer: (a) => excluir(a.recurso, a.id),
+  },
+  // ------------------------------------------------ ações
+  {
+    name: 'executar_acao',
+    description: `Executa uma ação do Hub. Ações e parâmetros:
+- converter_lead {id} · enviar_proposta {id} · contrato_da_proposta {id}
+- gerar_contrato {id, modelo_id} · enviar_contrato {id}
+- criar_planejamento {cliente_id, mes, temas[]} · gerar_posts {plano_id, dias_semana[0-6], hora, especiais[{dia_semana,tema}]} · enviar_planejamento {plano_id}
+- enviar_artes {ids[]} · decidir_post {id, acao: aprovado|ajuste, comentario} · agendar_post {id, quando?}
+- responder_chamado {id, texto, interna?, status?, minutos?, faturavel?}
+- enviar_cobranca {id} (Asaas) · baixa_cobranca {id, data?, valor_centavos?} · gerar_mensalidades {}
+- atualizar_metricas {cliente_id?} · link_conexao_meta {slug}
+- whatsapp_enviar {telefone, texto} (pelo número da Wide)`,
+    inputSchema: { type: 'object', properties: { acao: { type: 'string' }, parametros: { type: 'object' } }, required: ['acao'] },
+    fazer: async (a) => {
+      const p = a.parametros ?? {};
+      switch (a.acao) {
+        case 'converter_lead': return new ComercialController().converter(p.id, {});
+        case 'enviar_proposta': return new ComercialController().enviarProposta(p.id);
+        case 'contrato_da_proposta': return new ComercialController().gerarContrato(p.id);
+        case 'gerar_contrato': return new ContratosController().gerar(p.id, { modelo_id: p.modelo_id });
+        case 'enviar_contrato': return new ContratosController().enviar(p.id);
+        case 'criar_planejamento': return new ConteudoController().criarPlano(p);
+        case 'gerar_posts': return new ConteudoController().gerar(p.plano_id, p);
+        case 'enviar_planejamento': return new ConteudoController().enviarPlano(p.plano_id);
+        case 'enviar_artes': return new ConteudoController().enviarArtes({ ids: p.ids });
+        case 'decidir_post': return new ConteudoController().decidir(p.id, p);
+        case 'agendar_post': return new ConteudoController().agendar(p.id, { quando: p.quando });
+        case 'responder_chamado': return new SuporteController().responder(p.id, p);
+        case 'enviar_cobranca': return enviarAoAsaas(p.id);
+        case 'baixa_cobranca': await marcarPaga(p.id, p.valor_centavos ?? null, p.data ?? new Date().toISOString().slice(0, 10), 'manual'); return 'ok';
+        case 'gerar_mensalidades': return gerarRecorrencias();
+        case 'atualizar_metricas': return atualizarDesempenho(p.cliente_id);
+        case 'link_conexao_meta': return new SocialController().link({ slug: p.slug });
+        case 'whatsapp_enviar': {
+          let tel = String(p.telefone ?? '').replace(/\D/g, '');
+          if (tel.length <= 11) tel = '55' + tel;
+          const c = await garantirConversa(tel, null, true);
+          return enviarWa(c.id, { tipo: 'texto', texto: p.texto }, SESSAO_MCP.nome);
+        }
+        default: return `Ação desconhecida: ${a.acao}`;
+      }
+    },
+  },
+  {
+    name: 'calendario_conteudo',
+    description: 'Planner do mês (AAAA-MM): posts do Hub e do servidor de Postagens, opcionalmente de um cliente.',
+    inputSchema: { type: 'object', properties: { mes: { type: 'string' }, cliente: { type: 'string' } }, required: ['mes'] },
+    fazer: async (a) => {
+      const c = await clientePorNome(a.cliente);
+      const l = await new ConteudoController().calendario(a.mes, c?.id);
+      return l.map((x: Args) => ({ id: x.id, data: x.data, hora: x.hora, cliente: x.cliente_nome, titulo: x.titulo, formato: x.formato, status: x.status, externo: !!x.externo }));
+    },
+  },
+  {
+    name: 'conversas_whatsapp',
+    description: 'Conversas do WhatsApp da Wide (CRM): lista as recentes ou mostra as mensagens de uma (conversa_id).',
+    inputSchema: { type: 'object', properties: { conversa_id: { type: 'string' }, filtro: { type: 'string', enum: ['nao_lidas', 'leads', 'clientes'] } } },
+    fazer: async (a) => {
+      if (a.conversa_id) return q(`select quando, minha, tipo, texto from wa_mensagens where conversa_id=$1 order by quando desc limit 60`, [a.conversa_id]);
+      return q(`select c.id, c.telefone, c.nome, c.nao_lidas, c.ultima_em, c.ultima_previa, l.empresa as lead, l.etapa, cl.nome as cliente from wa_conversas c left join leads l on l.id=c.lead_id left join clientes cl on cl.id=c.cliente_id
+        where not c.arquivada ${a.filtro === 'nao_lidas' ? 'and c.nao_lidas>0' : a.filtro === 'leads' ? 'and c.lead_id is not null and c.cliente_id is null' : a.filtro === 'clientes' ? 'and c.cliente_id is not null' : ''} order by c.ultima_em desc nulls last limit 50`);
+    },
+  },
   {
     name: 'resumo',
     description: 'Painel da Wide: a receber, atrasados, receita recorrente, aprovações pendentes, chamados abertos, implantações, tarefas e posts da semana.',

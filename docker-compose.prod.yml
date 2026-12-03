@@ -39,14 +39,64 @@ services:
       GRAPH_VERSION: ${GRAPH_VERSION:-v25.0}
       POSTAGENS_URL: ${POSTAGENS_URL:-https://social.wideic.com/mcp}
       POSTAGENS_TOKEN: ${POSTAGENS_TOKEN:-}
+      # WhatsApp da Wide (CRM) por QR code
+      EVOLUTION_URL: http://hub-evolution:8080
+      EVOLUTION_KEY: ${EVOLUTION_KEY:?defina EVOLUTION_KEY}
+      APP_INTERNAL_URL: http://hub-app:3000
+      MIDIA_DIR: /app/dados/midia
     volumes:
       - ./dados:/app/dados
       - ${SOCIAL_DATA:-/opt/wide-social-mcp/data}:/social
     ports:
       - "127.0.0.1:3020:3000"
     networks:
-      default: {}
+      default:
+        aliases: [hub-app]
       proxy: {}
+
+  # WhatsApp por QR code (Evolution API). Só fala por dentro do servidor.
+  evolution:
+    image: evoapicloud/evolution-api:v2.3.7
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    environment:
+      SERVER_URL: http://hub-evolution:8080
+      AUTHENTICATION_API_KEY: ${EVOLUTION_KEY}
+      DATABASE_ENABLED: "true"
+      DATABASE_PROVIDER: postgresql
+      DATABASE_CONNECTION_URI: postgresql://wide:${DB_PASSWORD}@hub-db:5432/evolution?schema=public
+      DATABASE_CONNECTION_CLIENT_NAME: wide_hub
+      DATABASE_SAVE_DATA_INSTANCE: "true"
+      DATABASE_SAVE_DATA_NEW_MESSAGE: "true"
+      DATABASE_SAVE_MESSAGE_UPDATE: "false"
+      DATABASE_SAVE_DATA_CONTACTS: "false"
+      DATABASE_SAVE_DATA_CHATS: "false"
+      CACHE_REDIS_ENABLED: "true"
+      CACHE_REDIS_URI: redis://hub-redis:6379/6
+      CACHE_REDIS_PREFIX_KEY: wide_hub
+      CACHE_LOCAL_ENABLED: "false"
+      CONFIG_SESSION_PHONE_CLIENT: Wide Hub
+      CONFIG_SESSION_PHONE_NAME: Chrome
+      DEL_INSTANCE: "false"
+      LOG_LEVEL: ERROR,WARN
+    volumes:
+      - evolution:/evolution/instances
+    networks:
+      default:
+        aliases: [hub-evolution]
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    volumes:
+      - redis:/data
+    networks:
+      default:
+        aliases: [hub-redis]
 
   # Backup do banco todo dia às 3h; guarda 14 dias em /opt/wide-hub/backups.
   hub-backup:
@@ -63,6 +113,8 @@ services:
 
 volumes:
   dados:
+  evolution:
+  redis:
 
 networks:
   proxy:
