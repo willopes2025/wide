@@ -24,6 +24,7 @@ export const CAMPOS_CLIENTE: CampoDef[] = [
   { k: 'instagram', r: 'Instagram' },
   { k: 'slug_postagens', r: 'Slug no servidor de Postagens', ajuda: 'Ex.: mercearia, aritana, soul' },
   { k: 'slug_portal', r: 'Pasta de aprovação', ajuda: 'clientes.wideic.com/<pasta>/' },
+  { k: 'meta_ad_account', r: 'Conta de anúncios da Meta', ajuda: 'act_123456789 (para ver os anúncios em Redes sociais)' },
   { k: 'cliente_desde', r: 'Cliente desde', tipo: 'data' },
   { k: 'emitir_nfse', r: 'Emitir NFS-e', tipo: 'bool' },
   { k: 'asaas_customer_id', r: 'ID no Asaas', ajuda: 'Preenchido sozinho na primeira cobrança.' },

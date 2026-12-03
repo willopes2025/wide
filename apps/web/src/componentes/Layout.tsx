@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { Briefcase, CalendarDays, CheckSquare, FileSignature, Gauge, KeyRound, LifeBuoy, LogOut, Megaphone, Menu, Package, Rocket, Search, Settings, Users, Wallet, X } from 'lucide-react';
+import { BarChart3, Briefcase, CalendarDays, CheckSquare, FileSignature, Gauge, KeyRound, LifeBuoy, LogOut, Megaphone, Menu, Package, Rocket, Search, Settings, Users, Wallet, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { api, token } from '../api';
@@ -11,6 +11,7 @@ const MENU = [
   { para: '/contratos', rotulo: 'Contratos', icone: FileSignature },
   { para: '/implantacoes', rotulo: 'Implantações', icone: Rocket },
   { para: '/conteudo', rotulo: 'Conteúdo', icone: CalendarDays, contador: 'aprovacoes' as const },
+  { para: '/redes', rotulo: 'Redes sociais', icone: BarChart3 },
   { para: '/trafego', rotulo: 'Tráfego', icone: Megaphone },
   { para: '/suporte', rotulo: 'Suporte', icone: LifeBuoy, contador: 'chamados' as const },
   { para: '/financeiro', rotulo: 'Financeiro', icone: Wallet, contador: 'atrasadas' as const },

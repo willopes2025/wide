@@ -11,10 +11,11 @@ import { BuscarReceita, CAMPOS_CLIENTE } from './Clientes';
 import { CofreLista } from './Cofre';
 import { CobrancaAcoes } from './Financeiro';
 import { StatusNoAr } from './Implantacoes';
+import { Anuncios, Conexoes, Desempenho } from './Redes';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
-type Aba = 'resumo' | 'cadastro' | 'marca' | 'contatos' | 'contratos' | 'implantacoes' | 'conteudo' | 'trafego' | 'suporte' | 'financeiro' | 'acessos';
+type Aba = 'resumo' | 'cadastro' | 'marca' | 'contatos' | 'contratos' | 'implantacoes' | 'conteudo' | 'redes' | 'trafego' | 'suporte' | 'financeiro' | 'acessos';
 
 export function ClienteFicha() {
   const { id } = useParams();
@@ -50,6 +51,7 @@ export function ClienteFicha() {
           { v: 'contratos', t: 'Contratos' },
           { v: 'implantacoes', t: 'Implantações' },
           { v: 'conteudo', t: 'Conteúdo', n: f.posts.filter((p: L) => ['aprovacao', 'ajuste'].includes(p.status)).length },
+          { v: 'redes', t: 'Redes sociais' },
           { v: 'trafego', t: 'Tráfego' },
           { v: 'suporte', t: 'Suporte', n: f.chamados.filter((x: L) => ['aberto', 'andamento'].includes(x.status)).length },
           { v: 'financeiro', t: 'Financeiro', n: f.cobrancas.filter((x: L) => x.status === 'atrasada').length },
@@ -98,6 +100,13 @@ export function ClienteFicha() {
             <Crud recurso="pedidos_material" titulo="Pedir material" filtros={{ cliente_id: c.id }} campos={CAMPOS.pedidos_material} novoPadrao={{ status: 'pendente' }} busca={false}
               colunas={[col.texto('O que precisa', 'descricao'), col.data('Prazo', 'prazo'), { r: 'Arquivos', v: (l) => l.arquivos }, col.selo('Status', 'status', 'material')]} />
           </div>
+        </div>
+      )}
+      {aba === 'redes' && (
+        <div className="space-y-6">
+          <div><h3 className="mb-2 font-semibold">Desempenho</h3><Desempenho clienteId={c.id} /></div>
+          <div><h3 className="mb-2 font-semibold">Anúncios</h3><Anuncios clienteId={c.id} /></div>
+          <div><h3 className="mb-2 font-semibold">Contas conectadas</h3><Conexoes clienteId={c.id} /></div>
         </div>
       )}
       {aba === 'trafego' && (

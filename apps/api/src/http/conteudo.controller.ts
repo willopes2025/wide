@@ -5,6 +5,7 @@ import { avisarCliente, nomeMes } from '../servicos/clientes';
 import { urlPortal } from '../servicos/config';
 import { avisarWide } from '../servicos/notificar';
 import { agendarPost } from '../servicos/postagens';
+import { postsSocial } from '../servicos/social';
 import { existe, Publico, validar } from './comum';
 
 /** Data limite para mandar o planejamento: 10 dias antes de o mês começar. */
@@ -117,19 +118,41 @@ export class ConteudoController {
     if (!artes.length && p.formato !== 'texto') throw new BadRequestException('As artes precisam ser links públicos (https) para publicar.');
     const quando = b.quando ?? (p.hora ? `${p.data} ${p.hora}` : `${p.data} 18:00`);
     const r = await agendarPost({ empresa: p.slug_postagens, formato: p.formato, legenda: p.legenda ?? '', midias: artes, plataformas: p.plataformas ?? ['instagram'], quando });
-    await q(`update conteudo_posts set status='agendado', agendado_para=($2::text)::timestamp at time zone 'America/Sao_Paulo', postagem_ref=$3 where id=$1`, [id, quando.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1'), r.slice(0, 500)]);
+    const ids = [...r.matchAll(/"?(?:post_)?id"?\s*[:=]\s*(\d+)/gi)].map((m) => m[1]);
+    await q(`update conteudo_posts set status='agendado', agendado_para=($2::text)::timestamp at time zone 'America/Sao_Paulo', postagem_ref=$3 where id=$1`, [id, quando.replace(/(\d{2})\/(\d{2})\/(\d{4})/, '$3-$2-$1'), ids.length ? ids.join(',') : r.slice(0, 500)]);
     await registrar(p.cliente_id, 'conteudo', `Post agendado para ${quando}: ${p.titulo}`, { tipo: 'conteudo_posts', id });
     return { ok: true, resposta: r };
   }
 
   @Get('conteudo/calendario')
-  calendario(@Query('mes') mes: string, @Query('cliente_id') clienteId?: string) {
+  async calendario(@Query('mes') mes: string, @Query('cliente_id') clienteId?: string) {
     if (!/^\d{4}-\d{2}$/.test(mes ?? '')) throw new BadRequestException('mes=AAAA-MM');
-    return q(
+    const hub = await q(
       `select p.*, c.nome as cliente_nome, c.cor as cliente_cor from conteudo_posts p join clientes c on c.id=p.cliente_id
        where to_char(p.data,'YYYY-MM')=$1 and ($2::uuid is null or p.cliente_id=$2) order by p.data, c.nome`,
       [mes, clienteId || null],
     );
+    // Posts que estão no servidor de Postagens (agendados ou publicados por lá, inclusive pelo Claude).
+    const clientes = await q(`select id, nome, cor, slug_postagens from clientes where slug_postagens is not null and ($1::uuid is null or id=$1)`, [clienteId || null]);
+    const ligados = new Set(hub.flatMap((p) => String(p.postagem_ref ?? '').split(',').filter(Boolean)));
+    const d = new Date(`${mes}-01T03:00:00Z`);
+    const fim = new Date(d);
+    fim.setUTCMonth(fim.getUTCMonth() + 1);
+    const externos = clientes.length
+      ? postsSocial(d.toISOString(), fim.toISOString())
+          .filter((x) => clientes.some((c) => c.slug_postagens === x.slug) && !ligados.has(String(x.id)))
+          .map((x) => {
+            const c = clientes.find((k) => k.slug_postagens === x.slug)!;
+            const local = new Date(new Date(x.agendado_para).getTime() - 3 * 3600_000).toISOString();
+            return {
+              id: `s${x.id}`, externo: true, social_id: x.id, cliente_id: c.id, cliente_nome: c.nome, cliente_cor: c.cor, data: local.slice(0, 10), hora: local.slice(11, 16),
+              titulo: (x.legenda || x.tipo || 'Post').split('\n')[0].slice(0, 60), legenda: x.legenda, formato: x.tipo === 'reel' ? 'reels' : x.tipo === 'imagem' ? 'feed' : x.tipo,
+              status: x.status === 'publicado' ? 'publicado' : x.status === 'erro' ? 'erro' : x.status === 'cancelado' ? 'cancelado' : 'agendado',
+              artes: x.midias, plataforma: x.plataforma, conta: x.conta, permalink: x.permalink, erro: x.erro,
+            };
+          })
+      : [];
+    return [...hub, ...externos].sort((a, b) => `${a.data}${a.hora ?? ''}`.localeCompare(`${b.data}${b.hora ?? ''}`));
   }
 
   @Get('conteudo/historico/:postId')

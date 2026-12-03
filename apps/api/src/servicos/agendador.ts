@@ -3,6 +3,8 @@ import { avisarWide } from './notificar';
 import { atualizarAtrasadas, gerarRecorrencias, sincronizarAsaas } from './financeiro';
 import { nomeMes } from './clientes';
 import { conferirTodos } from './monitor';
+import { atualizarDesempenho, sincronizarPublicados, socialDisponivel } from './social';
+import { q1 } from '../db/conexao';
 
 /** Cria a tarefa só uma vez (chave_origem única). */
 async function tarefa(chave: string, titulo: string, clienteId: string | null, prazo: string | null, prioridade = 'media', projetoId: string | null = null) {
@@ -23,7 +25,14 @@ const proximoMes = () => {
 export async function rodar(completo: boolean) {
   await atualizarAtrasadas();
   await conferirTodos().catch((e) => console.error('monitor', e));
+  await sincronizarPublicados().catch((e) => console.error('social', e));
   if (!completo) return;
+  // Métricas das redes: uma vez por dia (a partir das 7h de Brasília).
+  const horaSP = new Date(Date.now() - 3 * 3600_000).getUTCHours();
+  if (socialDisponivel() && horaSP >= 7) {
+    const ja = await q1(`select 1 from social_metricas where data=(now() at time zone 'America/Sao_Paulo')::date and erro is null limit 1`);
+    if (!ja) await atualizarDesempenho().catch((e) => console.error('desempenho', e));
+  }
   await gerarRecorrencias().catch((e) => console.error('recorrências', e));
   await sincronizarAsaas().catch(() => null);
 

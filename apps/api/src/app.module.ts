@@ -14,6 +14,7 @@ import { PortalController } from './http/portal.controller';
 import { RecursosController } from './http/recursos';
 import { SuporteController } from './http/suporte.controller';
 import { ProjetosController } from './http/projetos.controller';
+import { SocialController } from './http/social.controller';
 
 @Controller('saude')
 class SaudeController {
@@ -27,7 +28,7 @@ class SaudeController {
 @Module({
   controllers: [
     SaudeController, AuthController, RecursosController, ClientesController, ComercialController, ContratosController, ProjetosController,
-    ConteudoController, SuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController,
+    ConteudoController, SuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController, SocialController,
   ],
   providers: [{ provide: APP_GUARD, useClass: GuardaLogin }],
 })

@@ -5,6 +5,7 @@ import { gravar, listar } from './recursos';
 import { abrirChamado } from './suporte.controller';
 import { decidirPost } from './conteudo.controller';
 import { PainelController } from './painel.controller';
+import { ultimoRetrato } from '../servicos/social';
 
 /**
  * MCP do Hub Wide: o Claude conversa com o sistema (Streamable HTTP, JSON-RPC).
@@ -24,6 +25,16 @@ const FERRAMENTAS: { name: string; description: string; inputSchema: object; faz
     description: 'Painel da Wide: a receber, atrasados, receita recorrente, aprovações pendentes, chamados abertos, implantações, tarefas e posts da semana.',
     inputSchema: { type: 'object', properties: {} },
     fazer: () => new PainelController().painel(),
+  },
+  {
+    name: 'desempenho_redes',
+    description: 'Desempenho do Instagram/Facebook e dos anúncios de todos os clientes (ou de um): seguidores, variação, alcance, visitas, interações, engajamento e últimos posts.',
+    inputSchema: { type: 'object', properties: { cliente: { type: 'string' } } },
+    fazer: async (a) => {
+      const c = await clientePorNome(a.cliente);
+      const r = await ultimoRetrato(c?.id);
+      return r.map(({ dados, ...x }) => ({ ...x, ultimos_posts: (dados?.posts ?? []).slice(0, 6), anuncios: dados?.campanhas }));
+    },
   },
   {
     name: 'listar_clientes',

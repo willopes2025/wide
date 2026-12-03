@@ -7,7 +7,7 @@ import { dataHora, quando } from '../formato';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
-type Aba = 'empresa' | 'asaas' | 'smtp' | 'whatsapp' | 'postagens' | 'github' | 'anthropic' | 'api' | 'envios' | 'senha';
+type Aba = 'empresa' | 'asaas' | 'smtp' | 'whatsapp' | 'postagens' | 'meta_ads' | 'github' | 'anthropic' | 'api' | 'envios' | 'senha';
 
 const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destino' | 'simples' }> = {
   empresa: {
@@ -68,6 +68,10 @@ const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destin
       { k: 'token', r: 'Token (se o servidor pedir)', largo: true },
     ],
   },
+  meta_ads: {
+    texto: 'Token da Meta com permissão ads_read (usuário do sistema do Gerenciador de Negócios) para ler os anúncios de todos os clientes. A conta de anúncios (act_…) de cada cliente vai no cadastro dele. Instagram e Páginas usam as conexões do servidor de Postagens e não precisam disto.',
+    campos: [{ k: 'token', r: 'Token de acesso', largo: true }],
+  },
   github: {
     texto: 'Token do GitHub (somente leitura) para mostrar o último commit de cada implantação. Crie em github.com › Settings › Developer settings › Fine-grained tokens, com acesso de leitura ao conteúdo dos repositórios.',
     teste: 'simples',
@@ -87,7 +91,7 @@ export function Configuracoes() {
     <div>
       <Cabecalho titulo="Configurações" />
       <Abas ativa={aba} mudar={setAba} abas={[
-        { v: 'empresa', t: 'Wide' }, { v: 'asaas', t: 'Asaas e NFS-e' }, { v: 'smtp', t: 'E-mail' }, { v: 'whatsapp', t: 'WhatsApp' }, { v: 'postagens', t: 'Postagens' },
+        { v: 'empresa', t: 'Wide' }, { v: 'asaas', t: 'Asaas e NFS-e' }, { v: 'smtp', t: 'E-mail' }, { v: 'whatsapp', t: 'WhatsApp' }, { v: 'postagens', t: 'Postagens' }, { v: 'meta_ads', t: 'Meta Ads' },
         { v: 'github', t: 'GitHub' }, { v: 'anthropic', t: 'IA' }, { v: 'api', t: 'MCP e API' }, { v: 'envios', t: 'Envios' }, { v: 'senha', t: 'Senha' },
       ]} />
       {!q.data ? <Carregando /> : FORMS[aba] ? <Form chave={aba} dados={q.data} /> : aba === 'api' ? <Api dados={q.data} /> : aba === 'envios' ? <Envios /> : <Senha />}

@@ -15,6 +15,7 @@ import { Implantacoes } from './telas/Implantacoes';
 import { Painel } from './telas/Painel';
 import { Produtos } from './telas/Produtos';
 import { Relatorio } from './telas/Relatorio';
+import { Redes } from './telas/Redes';
 import { Suporte } from './telas/Suporte';
 import { Tarefas } from './telas/Tarefas';
 import { Trafego } from './telas/Trafego';
@@ -44,6 +45,7 @@ export function App() {
             <Route path="implantacoes/:id" element={<Implantacoes />} />
             <Route path="conteudo" element={<Conteudo />} />
             <Route path="trafego" element={<Trafego />} />
+            <Route path="redes" element={<Redes />} />
             <Route path="suporte" element={<Suporte />} />
             <Route path="suporte/:id" element={<Suporte />} />
             <Route path="financeiro" element={<Financeiro />} />

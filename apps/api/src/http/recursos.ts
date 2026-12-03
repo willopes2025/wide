@@ -27,7 +27,7 @@ export const RECURSOS: Record<string, Recurso> = {
     colunas: {
       nome: 'texto', tipo: 'texto', status: 'texto', razao_social: 'texto', cnpj: 'texto', cnae: 'texto', situacao: 'texto', endereco: 'json', socios: 'json',
       telefone: 'texto', email: 'texto', whatsapp_aprovacao: 'texto', cor: 'texto', marca: 'json', instagram: 'texto', slug_postagens: 'texto', slug_portal: 'texto',
-      asaas_customer_id: 'texto', emitir_nfse: 'bool', observacoes: 'texto', cliente_desde: 'data',
+      asaas_customer_id: 'texto', emitir_nfse: 'bool', observacoes: 'texto', cliente_desde: 'data', meta_ad_account: 'texto',
     },
     ordem: 't.tipo desc, t.nome',
     busca: ['nome', 'razao_social', 'cnpj'],

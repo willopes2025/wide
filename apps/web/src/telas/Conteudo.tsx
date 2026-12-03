@@ -22,7 +22,7 @@ export function Conteudo() {
   const clientes = useClientes();
   return (
     <div>
-      <Cabecalho titulo="Conteúdo" sub="Planejamento do mês → aprovação da cliente → artes → aprovação → agendamento. O planejamento vai 10 dias antes do mês." />
+      <Cabecalho titulo="Conteúdo (planner)" sub="Planejamento do mês → aprovação da cliente → artes → aprovação → agendamento. Mostra também o que está agendado e publicado no servidor de Postagens (borda tracejada)." />
       <Abas ativa={aba} mudar={setAba} abas={[{ v: 'calendario', t: 'Calendário e aprovações' }, { v: 'material', t: 'Material da equipe dos clientes' }]} />
       {aba === 'material' ? (
         <Crud recurso="pedidos_material" titulo="Pedir material" campos={CAMPOS.pedidos_material} novoPadrao={{ status: 'pendente' }}
@@ -126,6 +126,7 @@ function Calendario({ mes, cliente }: { mes: string; cliente: string }) {
   const q = useQuery({ queryKey: ['calendario', mes, cliente], queryFn: () => api<L[]>(`/conteudo/calendario?mes=${mes}${cliente ? `&cliente_id=${cliente}` : ''}`) });
   const [post, setPost] = useState<L | null>(null);
   const [sel, setSel] = useState<string[]>([]);
+  const [externo, setExterno] = useState<L | null>(null);
   const dias = useMemo(() => {
     const [a, m] = mes.split('-').map(Number);
     const primeiro = new Date(Date.UTC(a, m - 1, 1)).getUTCDay();
@@ -134,7 +135,7 @@ function Calendario({ mes, cliente }: { mes: string; cliente: string }) {
   }, [mes]);
   if (!q.data) return <Carregando />;
   const porDia = (d: string) => q.data.filter((p) => p.data === d);
-  const prontos = q.data.filter((p) => ['producao', 'ajuste'].includes(p.status) && ((p.artes ?? []).length || p.link_aprovacao));
+  const prontos = q.data.filter((p) => !p.externo && ['producao', 'ajuste'].includes(p.status) && ((p.artes ?? []).length || p.link_aprovacao));
   return (
     <div>
       <div className="mb-3 flex flex-wrap items-center gap-2 text-[13px]">
@@ -158,14 +159,14 @@ function Calendario({ mes, cliente }: { mes: string; cliente: string }) {
               <div className="space-y-1">
                 {d && porDia(d).map((p) => (
                   <div key={p.id} className="group relative">
-                    <button onClick={() => setPost(p)} className="w-full rounded-md border-l-[3px] bg-white px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-sm hover:bg-papel" style={{ borderColor: p.cliente_cor }}>
+                    <button onClick={() => (p.externo ? setExterno(p) : setPost(p))} className={`w-full rounded-md border-l-[3px] px-1.5 py-1 text-left text-[11.5px] leading-tight shadow-sm hover:bg-papel ${p.externo ? 'border-dashed bg-papel/70' : 'bg-white'}`} style={{ borderColor: p.cliente_cor }} title={p.externo ? 'Post do servidor de Postagens' : undefined}>
                       <div className="truncate font-medium">{p.titulo}</div>
                       <div className="flex items-center gap-1 truncate" style={{ color: cor('post', p.status) }}>
                         {(p.artes ?? []).length > 0 && <Img size={10} />}{p.precisa_equipe && <Users size={10} />}{p.hora && <span className="text-suave">{p.hora}</span>}
-                        <span className="truncate">{STATUS_CURTO[p.status]}</span>
+                        <span className="truncate">{STATUS_CURTO[p.status] ?? p.status}</span>{p.externo && <span className="text-suave">· {p.plataforma === 'facebook' ? 'FB' : 'IG'}</span>}
                       </div>
                     </button>
-                    {['producao', 'ajuste'].includes(p.status) && (
+                    {!p.externo && ['producao', 'ajuste'].includes(p.status) && (
                       <input type="checkbox" className="absolute right-1 top-1 h-3.5 w-3.5 accent-wide" checked={sel.includes(p.id)} onChange={(e) => setSel(e.target.checked ? [...sel, p.id] : sel.filter((x) => x !== p.id))} title="Selecionar para enviar" />
                     )}
                   </div>
@@ -176,11 +177,23 @@ function Calendario({ mes, cliente }: { mes: string; cliente: string }) {
         </div>
       </div>
       <PostModal post={post} fechar={() => setPost(null)} />
+      <Modal titulo={externo?.titulo ?? ''} aberto={!!externo} fechar={() => setExterno(null)} largura={640}>
+        {externo && (
+          <div className="text-[14px]">
+            <div className="mb-3 flex flex-wrap items-center gap-2"><Selo grupo="post" v={externo.status} /><span className="text-apoio">{externo.cliente_nome} · {externo.conta} · {data(externo.data)} {externo.hora}</span></div>
+            {(externo.artes ?? []).length > 0 && <div className="mb-3 flex gap-2 overflow-x-auto">{externo.artes.map((u: string) => /\.(mp4|mov|webm)/i.test(u) ? <video key={u} src={u} className="h-40 rounded-lg" controls /> : <img key={u} src={u} className="h-40 rounded-lg border border-linha" alt="" />)}</div>}
+            {externo.legenda && <p className="mb-3 whitespace-pre-wrap">{externo.legenda}</p>}
+            {externo.erro && <p className="mb-3 rounded-lg bg-wide-claro px-3 py-2 text-wide-escuro">{externo.erro}</p>}
+            {externo.permalink && <a className="btn-leve" href={externo.permalink} target="_blank" rel="noreferrer">Ver no {externo.plataforma === 'facebook' ? 'Facebook' : 'Instagram'}</a>}
+            <p className="mt-3 text-[12.5px] text-suave">Post agendado/publicado direto pelo servidor de Postagens (por exemplo, pelo Claude). Para mudar, use o Claude ou o servidor.</p>
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
 
-const STATUS_CURTO: Record<string, string> = { planejado: 'planejado', producao: 'produzindo', aprovacao: 'aguardando', ajuste: 'ajuste', aprovado: 'aprovado', agendado: 'agendado', publicado: 'publicado', cancelado: 'cancelado' };
+const STATUS_CURTO: Record<string, string> = { planejado: 'planejado', producao: 'produzindo', aprovacao: 'aguardando', ajuste: 'ajuste', aprovado: 'aprovado', agendado: 'agendado', publicado: 'publicado', cancelado: 'cancelado', erro: 'erro' };
 
 function PostModal({ post, fechar }: { post: L | null; fechar: () => void }) {
   const qc = useQueryClient();

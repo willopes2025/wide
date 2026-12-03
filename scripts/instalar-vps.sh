@@ -30,6 +30,14 @@ EOT
 fi
 mkdir -p dados backups
 
+# Liga o Hub ao servidor de Postagens (mesma VPS): chave dos tokens e chave do MCP.
+SOC=/opt/wide-social-mcp/.env
+if [ -f "$SOC" ]; then
+  grep -q '^SOCIAL_KEY=' .env || echo "SOCIAL_KEY=$(grep '^ENCRYPTION_KEY=' $SOC | cut -d= -f2-)" >> .env
+  grep -q '^POSTAGENS_TOKEN=' .env || echo "POSTAGENS_TOKEN=$(grep '^MCP_API_KEY=' $SOC | cut -d= -f2-)" >> .env
+  grep -q '^GRAPH_VERSION=' .env || echo "GRAPH_VERSION=$(grep '^GRAPH_VERSION=' $SOC | cut -d= -f2- || echo v25.0)" >> .env
+fi
+
 echo "==> Construindo e subindo"
 docker compose -f docker-compose.prod.yml up -d --build
 

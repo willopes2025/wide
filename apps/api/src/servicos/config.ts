@@ -12,6 +12,7 @@ export const SEGREDOS: Record<string, string[]> = {
   anthropic: ['chave'],
   postagens: ['token'],
   github: ['token'],
+  meta_ads: ['token'],
 };
 
 export interface ConfigAsaas { chave?: string; ambiente?: 'producao' | 'sandbox'; webhookToken?: string; servicoMunicipalId?: string; servicoMunicipalCodigo?: string; servicoDescricao?: string; issAliquota?: number; nfseAutomatica?: boolean }
@@ -26,6 +27,11 @@ export async function lerConfig<T = Record<string, unknown>>(chave: string): Pro
   const r = await q1<{ valor: Record<string, unknown> }>('select valor from config where chave=$1', [chave]);
   const v = { ...(r?.valor ?? {}) };
   for (const s of SEGREDOS[chave] ?? []) if (typeof v[s] === 'string') v[s] = abrir(v[s] as string);
+  // Servidor de Postagens: na VPS vem pronto do .env (mesmo servidor).
+  if (chave === 'postagens') {
+    if (!v.url && process.env.POSTAGENS_URL) v.url = process.env.POSTAGENS_URL;
+    if (!v.token && process.env.POSTAGENS_TOKEN) v.token = process.env.POSTAGENS_TOKEN;
+  }
   return v as T;
 }
 

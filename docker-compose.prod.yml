@@ -33,8 +33,15 @@ services:
       PORTAL_URL: ${PORTAL_URL:-https://clientes.wideic.com}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?defina SEED_ADMIN_EMAIL}
       SEED_ADMIN_SENHA: ${SEED_ADMIN_SENHA:?defina SEED_ADMIN_SENHA}
+      # Servidor de Postagens (wide-social): banco lido direto e MCP para publicar/conectar.
+      SOCIAL_DB: /social/social.db
+      SOCIAL_KEY: ${SOCIAL_KEY:-}
+      GRAPH_VERSION: ${GRAPH_VERSION:-v25.0}
+      POSTAGENS_URL: ${POSTAGENS_URL:-https://social.wideic.com/mcp}
+      POSTAGENS_TOKEN: ${POSTAGENS_TOKEN:-}
     volumes:
       - ./dados:/app/dados
+      - ${SOCIAL_DATA:-/opt/wide-social-mcp/data}:/social
     ports:
       - "127.0.0.1:3020:3000"
     networks:
