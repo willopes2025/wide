@@ -10,6 +10,9 @@ import { lerConfig } from './config';
  * cifrados com Fernet (ENCRYPTION_KEY do wide-social) e são usados só aqui, para ler
  * as métricas na API da Meta.
  */
+/** Corta sem quebrar emoji (par substituto solto vira JSON inválido no Postgres). */
+const corta = (t: unknown, n: number) => Array.from(String(t ?? '')).slice(0, n).join('');
+
 const GRAPH = () => `https://graph.facebook.com/${process.env.GRAPH_VERSION || 'v25.0'}`;
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -94,7 +97,7 @@ async function metricasInstagram(c: ContaSocial, token: string) {
   for (const m of midias.data ?? []) {
     const ins = await insightsTolerante(`/${m.id}/insights`, token, ['reach', 'saved', 'shares', 'views', 'total_interactions'], {});
     posts.push({
-      id: m.id, legenda: String(m.caption ?? '').slice(0, 160), tipo: m.media_product_type === 'REELS' ? 'reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : m.media_type === 'VIDEO' ? 'video' : 'feed',
+      id: m.id, legenda: corta(m.caption, 160), tipo: m.media_product_type === 'REELS' ? 'reels' : m.media_type === 'CAROUSEL_ALBUM' ? 'carrossel' : m.media_type === 'VIDEO' ? 'video' : 'feed',
       link: m.permalink, em: m.timestamp, imagem: m.thumbnail_url ?? (m.media_type === 'VIDEO' ? null : m.media_url),
       curtidas: m.like_count ?? 0, comentarios: m.comments_count ?? 0, alcance: ins.reach ?? null, salvos: ins.saved ?? null, compartilhamentos: ins.shares ?? null, visualizacoes: ins.views ?? null,
       interacoes: ins.total_interactions ?? (m.like_count ?? 0) + (m.comments_count ?? 0),
@@ -117,7 +120,7 @@ async function metricasFacebook(c: ContaSocial, token: string) {
   return {
     nome: p.name ?? c.nome, seguidores: p.followers_count ?? p.fan_count ?? null, publicacoes: null,
     alcance_28: ins.page_impressions_unique ?? null, visitas_perfil_28: ins.page_views_total ?? null, interacoes_28: ins.page_post_engagements ?? null, engajamento_medio: null,
-    dados: { link: p.link, curtidas_pagina: p.fan_count, posts: (feed.data ?? []).map((x) => ({ id: x.id, legenda: String(x.message ?? '').slice(0, 160), em: x.created_time, link: x.permalink_url, imagem: x.full_picture })) },
+    dados: { link: p.link, curtidas_pagina: p.fan_count, posts: (feed.data ?? []).map((x) => ({ id: x.id, legenda: corta(x.message, 160), em: x.created_time, link: x.permalink_url, imagem: x.full_picture })) },
   };
 }
 
@@ -149,7 +152,7 @@ export async function atualizarDesempenho(clienteId?: string) {
       await gravar(porSlug.get(c.slug) ?? null, c.slug, c.plataforma, c.externo_id, m);
       ok++;
     } catch (e) {
-      const msg = (e as Error).message.slice(0, 300);
+      const msg = corta((e as Error).message, 300);
       erros.push(`${c.empresa} (${c.plataforma}): ${msg}`);
       await gravar(porSlug.get(c.slug) ?? null, c.slug, c.plataforma, c.externo_id, { nome: c.nome }, msg);
     }
