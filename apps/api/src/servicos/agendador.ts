@@ -30,8 +30,9 @@ export async function rodar(completo: boolean) {
   // Métricas das redes: uma vez por dia (a partir das 7h de Brasília).
   const horaSP = new Date(Date.now() - 3 * 3600_000).getUTCHours();
   if (socialDisponivel() && horaSP >= 7) {
-    const ja = await q1(`select 1 from social_metricas where data=(now() at time zone 'America/Sao_Paulo')::date and erro is null limit 1`);
-    if (!ja) await atualizarDesempenho().catch((e) => console.error('desempenho', e));
+    // Roda se ainda não leu hoje, ou se alguma conta falhou (tenta de novo a cada hora).
+    const st = await q1(`select count(*)::int as n, count(*) filter (where erro is not null)::int as erros from social_metricas where data=(now() at time zone 'America/Sao_Paulo')::date`);
+    if (!st?.n || st.erros > 0) await atualizarDesempenho().catch((e) => console.error('desempenho', e));
   }
   await gerarRecorrencias().catch((e) => console.error('recorrências', e));
   await sincronizarAsaas().catch(() => null);
