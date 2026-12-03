@@ -41,29 +41,39 @@ CADDYFILE=$(docker inspect "$PROXY" -f '{{range .Mounts}}{{if eq .Destination "/
 [ -f "$CADDYFILE" ] || { echo "ERRO: Caddyfile não encontrado"; exit 1; }
 BACKUP="$CADDYFILE.antes-hub-$(date +%Y%m%d%H%M%S)"
 cp "$CADDYFILE" "$BACKUP"
-MUDOU=0
 
-# hub.wideic.com: o painel inteiro
-if ! grep -q '^hub.wideic.com' "$CADDYFILE"; then
-  printf '\nhub.wideic.com {\n\treverse_proxy wide-hub-app-1:3000\n}\n' >> "$CADDYFILE"; MUDOU=1
-fi
-
-# clientes.wideic.com: só /portal, /v1 e /hub-assets vão para o Hub; o resto (páginas de aprovação antigas) continua igual
-if ! grep -q 'hubwide' "$CADDYFILE"; then
-  if grep -q '^clientes.wideic.com' "$CADDYFILE"; then
-    sed -i '/^clientes.wideic.com[^{]*{/a\	@hubwide path /portal /portal/* /v1/* /hub-assets/*\n\treverse_proxy @hubwide wide-hub-app-1:3000' "$CADDYFILE"
-  else
-    printf '\nclientes.wideic.com {\n\t@hubwide path /portal /portal/* /v1/* /hub-assets/*\n\treverse_proxy @hubwide wide-hub-app-1:3000\n}\n' >> "$CADDYFILE"
-  fi
-  MUDOU=1
-fi
+# Edita o Caddyfile NO MESMO ARQUIVO (sem sed -i nem cp por cima): o Caddy roda em Docker com o arquivo
+# montado, e trocar o arquivo faz o container continuar vendo a versão antiga.
+MUDOU=$(python3 - "$CADDYFILE" <<'PY'
+import re, sys
+p = sys.argv[1]
+s = open(p).read()
+novo = s
+if not re.search(r'^hub\.wideic\.com', novo, re.M):
+    novo += '\nhub.wideic.com {\n\treverse_proxy wide-hub-app-1:3000\n}\n'
+# clientes.wideic.com: só /portal, /v1 e /hub-assets vão para o Hub (num handle, para ganhar do "handle" geral
+# que serve as páginas de aprovação antigas).
+if 'hubwide' not in novo:
+    bloco = '\t@hubwide path /portal /portal/* /v1/* /hub-assets/*\n\thandle @hubwide {\n\t\treverse_proxy wide-hub-app-1:3000\n\t}\n'
+    if re.search(r'^clientes\.wideic\.com[^{]*\{\n', novo, re.M):
+        novo = re.sub(r'^(clientes\.wideic\.com[^{]*\{\n)', lambda m: m.group(1) + bloco, novo, count=1, flags=re.M)
+    else:
+        novo += '\nclientes.wideic.com {\n' + bloco + '}\n'
+if novo != s:
+    with open(p, 'r+') as f:
+        f.seek(0); f.write(novo); f.truncate()
+    print(1)
+else:
+    print(0)
+PY
+)
 
 if [ "$MUDOU" = 1 ]; then
   if docker exec "$PROXY" caddy validate --config /etc/caddy/Caddyfile >/dev/null 2>&1; then
     docker exec "$PROXY" caddy reload --config /etc/caddy/Caddyfile
     echo "==> Caddy recarregado (cópia anterior: $BACKUP)"
   else
-    echo "ERRO: Caddyfile inválido; voltando a cópia."; cp "$BACKUP" "$CADDYFILE"; docker exec "$PROXY" caddy validate --config /etc/caddy/Caddyfile; exit 1
+    echo "ERRO: Caddyfile inválido; voltando a cópia."; cat "$BACKUP" > "$CADDYFILE"; docker exec "$PROXY" caddy validate --config /etc/caddy/Caddyfile; exit 1
   fi
 fi
 echo "==> Pronto: https://hub.wideic.com  ·  portal: https://clientes.wideic.com/portal"
