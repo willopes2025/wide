@@ -1,0 +1,30 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html, body, #root { height: 100%; }
+  body { @apply bg-papel font-sans text-tinta antialiased; font-size: 14.5px; }
+  h1, h2, h3 { @apply font-display text-tinta; letter-spacing: -0.01em; }
+  :focus-visible { @apply outline-none ring-2 ring-wide/60 ring-offset-2 ring-offset-papel; }
+  ::selection { background: #fbd3d5; }
+}
+
+@layer components {
+  .bloco { @apply rounded-bloco border border-linha bg-white shadow-bloco; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-4 py-2 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-40; }
+  .btn-principal { @apply btn bg-wide text-white hover:bg-wide-escuro; }
+  .btn-leve { @apply btn border border-linha bg-white text-tinta hover:border-tinta/30; }
+  .btn-fantasma { @apply btn text-apoio hover:bg-black/5 hover:text-tinta; }
+  .campo { @apply w-full rounded-xl border border-linha bg-white px-3.5 py-2.5 text-[14.5px] text-tinta placeholder:text-suave focus:border-tinta/40 focus:outline-none; }
+  .rotulo { @apply mb-1.5 block text-[13px] font-medium text-apoio; }
+  .valor { @apply font-mono tabular-nums; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+
+/* Barra de rolagem discreta nas colunas do funil e do atendimento */
+.rolagem::-webkit-scrollbar { width: 8px; height: 8px; }
+.rolagem::-webkit-scrollbar-thumb { background: #d9d8d3; border-radius: 99px; }

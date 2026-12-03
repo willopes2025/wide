@@ -1,0 +1,63 @@
+# Hub Wide na VPS. Uso: docker compose -f docker-compose.prod.yml up -d --build
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: wide
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?defina DB_PASSWORD no .env}
+      POSTGRES_DB: wide_hub
+    volumes:
+      - dados:/var/lib/postgresql/data
+    networks:
+      default:
+        aliases: [hub-db]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U wide -d wide_hub"]
+      interval: 5s
+      retries: 10
+
+  # Nome exclusivo na rede do Caddy (lá já existem "app" do Soul ERP e "wc-app" da Cobranças).
+  hub-app:
+    build: .
+    container_name: wide-hub-app-1
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://wide:${DB_PASSWORD}@hub-db:5432/wide_hub
+      JWT_SECRET: ${JWT_SECRET:?defina JWT_SECRET}
+      SEGREDO_CHAVE: ${SEGREDO_CHAVE:?defina SEGREDO_CHAVE}
+      PUBLIC_URL: ${PUBLIC_URL:-https://hub.wideic.com}
+      PORTAL_URL: ${PORTAL_URL:-https://clientes.wideic.com}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:?defina SEED_ADMIN_EMAIL}
+      SEED_ADMIN_SENHA: ${SEED_ADMIN_SENHA:?defina SEED_ADMIN_SENHA}
+    volumes:
+      - ./dados:/app/dados
+    ports:
+      - "127.0.0.1:3020:3000"
+    networks:
+      default: {}
+      proxy: {}
+
+  # Backup do banco todo dia às 3h; guarda 14 dias em /opt/wide-hub/backups.
+  hub-backup:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGPASSWORD: ${DB_PASSWORD}
+    volumes:
+      - ./backups:/backups
+    entrypoint: ["sh", "-c", "while true; do if [ \"$$(date +%H%M)\" = \"0600\" ]; then pg_dump -h hub-db -U wide wide_hub | gzip > /backups/hub-$$(date +%Y%m%d).sql.gz; find /backups -name 'hub-*.sql.gz' -mtime +14 -delete; sleep 61; fi; sleep 30; done"]
+
+volumes:
+  dados:
+
+networks:
+  proxy:
+    external: true
+    name: ${PROXY_NETWORK:-erp_default}

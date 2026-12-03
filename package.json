@@ -1,0 +1,13 @@
+{
+  "name": "wide-hub",
+  "private": true,
+  "workspaces": ["apps/*"],
+  "scripts": {
+    "dev:api": "npm -w @wide/hub-api run dev",
+    "dev:web": "npm -w @wide/hub-web run dev",
+    "build": "npm -w @wide/hub-api run build && npm -w @wide/hub-web run build",
+    "test": "npm -w @wide/hub-api run test",
+    "db:migrate": "npm -w @wide/hub-api run db:migrate",
+    "db:seed": "npm -w @wide/hub-api run db:seed"
+  }
+}
