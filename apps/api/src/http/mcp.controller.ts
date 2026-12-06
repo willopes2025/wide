@@ -1,3 +1,4 @@
+import { lerImplantacao, marcarPasso } from '../servicos/implantacao';
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { q, q1 } from '../db/conexao';
@@ -232,6 +233,28 @@ const FERRAMENTAS: { name: string; description: string; inputSchema: object; faz
       if (a.etapa_concluida) await q(`update projeto_etapas set status='concluida', concluida_em=current_date where projeto_id=$1 and nome ilike $2`, [p.id, `%${a.etapa_concluida}%`]);
       const { projeto, etapa_concluida, ...resto } = a; // eslint-disable-line @typescript-eslint/no-unused-vars
       return gravar('projetos', resto, p.id);
+    },
+  },
+  {
+    name: 'ver_implantacao',
+    description: 'Passo a passo do que falta na implantação de um sistema (lido ao vivo da tela de Implantação do sistema do cliente, ou a lista de entregas do Hub).',
+    inputSchema: { type: 'object', properties: { projeto: { type: 'string', description: 'nome da implantação, ex.: Aritana' } }, required: ['projeto'] },
+    fazer: async (a) => {
+      const p = await q1('select id, nome, modulos from projetos where nome ilike $1 order by length(nome) limit 1', [`%${a.projeto}%`]);
+      if (!p) return 'Projeto não encontrado.';
+      const r = await lerImplantacao(p.id);
+      return { projeto: p.nome, sistema: r.retrato, erro: r.erro, entregas_hub: p.modulos };
+    },
+  },
+  {
+    name: 'marcar_passo_implantacao',
+    description: 'Marca a situação de um passo da implantação direto no sistema do cliente (vale no site e no Hub). Use ver_implantacao antes para pegar a chave e os valores aceitos (opcoes).',
+    inputSchema: { type: 'object', properties: { projeto: { type: 'string' }, chave: { type: 'string' }, valor: { type: 'string' }, nota: { type: 'string' } }, required: ['projeto', 'chave', 'valor'] },
+    fazer: async (a) => {
+      const p = await q1('select id from projetos where nome ilike $1 order by length(nome) limit 1', [`%${a.projeto}%`]);
+      if (!p) return 'Projeto não encontrado.';
+      const r = await marcarPasso(p.id, String(a.chave), String(a.valor), a.nota as string | undefined, 'Claude');
+      return { ok: true, feitos: r.retrato?.feitos, total: r.retrato?.total };
     },
   },
 ];

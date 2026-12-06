@@ -3,6 +3,7 @@ import { avisarWide } from './notificar';
 import { atualizarAtrasadas, gerarRecorrencias, sincronizarAsaas } from './financeiro';
 import { nomeMes } from './clientes';
 import { conferirTodos } from './monitor';
+import { lerTodas } from './implantacao';
 import { atualizarDesempenho, sincronizarPublicados, socialDisponivel } from './social';
 import { q1 } from '../db/conexao';
 
@@ -25,6 +26,7 @@ const proximoMes = () => {
 export async function rodar(completo: boolean) {
   await atualizarAtrasadas();
   await conferirTodos().catch((e) => console.error('monitor', e));
+  await lerTodas().catch((e) => console.error('implantacao', e));
   await sincronizarPublicados().catch((e) => console.error('social', e));
   if (!completo) return;
   // Métricas das redes: uma vez por dia (a partir das 7h de Brasília).

@@ -102,7 +102,8 @@ export const RECURSOS: Record<string, Recurso> = {
     extra: `${CLI}, (select count(*) from projeto_etapas e where e.projeto_id=t.id) as etapas_total, (select count(*) from projeto_etapas e where e.projeto_id=t.id and e.status='concluida') as etapas_feitas,
       (select e.nome from projeto_etapas e where e.projeto_id=t.id and e.status<>'concluida' order by e.ordem limit 1) as etapa_atual,
       (select count(*) from jsonb_array_elements(t.modulos) m) as modulos_total, (select count(*) from jsonb_array_elements(t.modulos) m where m->>'status'='pronto') as modulos_prontos,
-      (select count(*) from tarefas k where k.projeto_id=t.id and k.status='aberta') as tarefas_abertas`,
+      (select count(*) from tarefas k where k.projeto_id=t.id and k.status='aberta') as tarefas_abertas,
+      (select jsonb_build_object('feitos', pp.retrato->'feitos', 'total', pp.retrato->'total', 'erro', pp.erro, 'sistema', pp.retrato->>'sistema') from projeto_pontes pp where pp.projeto_id=t.id) as ponte`,
   },
   projeto_etapas: {
     tabela: 'projeto_etapas',

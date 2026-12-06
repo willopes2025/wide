@@ -7,6 +7,7 @@ import { BotaoAcao, Cabecalho, CampoDef, Carregando, EditarRegistro, EtiquetaCli
 import { useAviso } from '../componentes/ui';
 import { data, dataHora, horas, quando } from '../formato';
 import { cor, opcoes } from '../rotulos';
+import { EntregasWide, ImplantacaoSistema } from '../componentes/passos';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
@@ -46,8 +47,8 @@ export function StatusNoAr({ m, mini }: { m?: L; mini?: boolean }) {
 }
 
 function progresso(p: L) {
-  const tot = Number(p.etapas_total ?? p.etapas?.length ?? 0) + Number(p.modulos_total ?? p.modulos?.length ?? 0);
-  const feito = Number(p.etapas_feitas ?? p.etapas?.filter((e: L) => e.status === 'concluida').length ?? 0) + Number(p.modulos_prontos ?? p.modulos?.filter((m: L) => m.status === 'pronto').length ?? 0);
+  const tot = Number(p.etapas_total ?? p.etapas?.length ?? 0) + Number(p.modulos_total ?? p.modulos?.length ?? 0) + Number(p.ponte?.total ?? 0);
+  const feito = Number(p.etapas_feitas ?? p.etapas?.filter((e: L) => e.status === 'concluida').length ?? 0) + Number(p.modulos_prontos ?? p.modulos?.filter((m: L) => m.status === 'pronto').length ?? 0) + Number(p.ponte?.feitos ?? 0);
   return { tot, feito, pct: tot ? Math.round((feito / tot) * 100) : 0 };
 }
 
@@ -106,7 +107,7 @@ function Lista() {
                   </div>
                   <div className="h-2 rounded-full bg-papel"><div className="h-2 rounded-full" style={{ width: `${g.pct}%`, background: cor('projeto', p.status) }} /></div>
                   <div className="mt-2 flex justify-between text-[12px] text-suave">
-                    <span>{Number(p.modulos_total) ? `${p.modulos_prontos}/${p.modulos_total} entregas prontas` : 'sem lista de entregas'}{Number(p.tarefas_abertas) ? ` · ${p.tarefas_abertas} tarefa(s)` : ''}</span>
+                    <span>{p.ponte?.total ? `Sistema: ${p.ponte.feitos}/${p.ponte.total} · ` : ''}{Number(p.modulos_total) ? `${p.modulos_prontos}/${p.modulos_total} entregas prontas` : 'sem lista de entregas'}{Number(p.tarefas_abertas) ? ` · ${p.tarefas_abertas} tarefa(s)` : ''}</span>
                     {p.prazo && <span className={atrasado ? 'font-semibold text-wide' : ''}>prazo {data(p.prazo)}</span>}
                   </div>
                 </div>
@@ -120,7 +121,6 @@ function Lista() {
   );
 }
 
-const PROX: Record<string, string> = { pendente: 'andamento', andamento: 'pronto', pronto: 'pendente' };
 const PROX_ETAPA: Record<string, string> = { pendente: 'andamento', andamento: 'concluida', concluida: 'pendente' };
 function IconeStatus({ s }: { s: string }) {
   if (s === 'pronto' || s === 'concluida') return <CheckCircle2 size={19} className="text-ok" />;
@@ -132,7 +132,6 @@ function Detalhe({ id }: { id: string }) {
   const qc = useQueryClient();
   const avisar = useAviso();
   const [editar, setEditar] = useState<L | null>(null);
-  const [novoModulo, setNovoModulo] = useState('');
   const [novaEtapa, setNovaEtapa] = useState('');
   const [novaInt, setNovaInt] = useState('');
   const [tarefa, setTarefa] = useState('');
@@ -218,31 +217,12 @@ function Detalhe({ id }: { id: string }) {
         </div>
       </div>
 
-      <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        {/* entregas a finalizar */}
-        <div className="bloco p-4">
-          <h3 className="text-[15px] font-semibold">Para finalizar</h3>
-          <p className="mb-3 text-[12.5px] text-apoio">Módulos e entregas do sistema. Clique no círculo para passar de pendente → fazendo → pronto.</p>
-          <div className="space-y-1">
-            {(p.modulos ?? []).map((m: L) => (
-              <div key={m.id} className="group flex items-start gap-2.5 rounded-lg px-1 py-1.5 hover:bg-papel">
-                <button onClick={() => modulos({ acao: 'status', modulo_id: m.id, status: PROX[m.status] })} title="Mudar status"><IconeStatus s={m.status} /></button>
-                <div className="min-w-0 flex-1">
-                  <div className={`text-[14px] ${m.status === 'pronto' ? 'text-apoio line-through' : ''}`}>{m.nome}</div>
-                  {m.obs && <div className="text-[12.5px] text-apoio">{m.obs}</div>}
-                </div>
-                {m.pronto_em && <span className="text-[11.5px] text-suave">{data(m.pronto_em)}</span>}
-                <button className="opacity-0 group-hover:opacity-100" title="Observação" onClick={() => { const o = prompt('Observação', m.obs ?? ''); if (o !== null) modulos({ acao: 'status', modulo_id: m.id, obs: o }); }}><Pencil size={14} className="text-suave" /></button>
-                <button className="opacity-0 group-hover:opacity-100" title="Remover" onClick={() => confirm('Remover este item?') && modulos({ acao: 'remover', modulo_id: m.id })}><Trash2 size={14} className="text-suave" /></button>
-              </div>
-            ))}
-          </div>
-          <form className="mt-3 flex gap-2" onSubmit={(e) => { e.preventDefault(); const nomes = novoModulo.split('\n').map((x) => x.trim()).filter(Boolean); if (nomes.length) modulos({ acao: 'varios', nomes }); setNovoModulo(''); }}>
-            <input className="campo py-2" placeholder="Nova entrega (ex.: Emissão de NF-e)" value={novoModulo} onChange={(e) => setNovoModulo(e.target.value)} />
-            <button className="btn-leve"><Plus size={15} /></button>
-          </form>
-        </div>
+      <div className="mt-4 space-y-4">
+        <ImplantacaoSistema id={id} />
+        <EntregasWide id={id} modulos={p.modulos ?? []} mudar={modulos} />
+      </div>
 
+      <div className="mt-4 grid gap-4 lg:grid-cols-2">
         {/* etapas */}
         <div className="bloco p-4">
           <h3 className="text-[15px] font-semibold">Etapas da implantação</h3>

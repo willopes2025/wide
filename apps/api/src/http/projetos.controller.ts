@@ -1,6 +1,7 @@
-import { Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, Param, Post } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import { conferirProjeto, conferirTodos, enderecoStatus } from '../servicos/monitor';
+import { desligarPonte, lerImplantacao, ligarPonte, marcarPasso } from '../servicos/implantacao';
 import { existe } from './comum';
 import { q1 } from '../db/conexao';
 import { z } from 'zod';
@@ -50,6 +51,38 @@ export class ProjetosController {
     return { ...p, endereco: enderecoStatus(p), etapas, tarefas, chamados, minutos: horas.minutos };
   }
 
+  /** Passos da implantação lidos ao vivo do sistema do cliente (mesmo formato da tela de lá). */
+  @Get(':id/implantacao')
+  implantacao(@Param('id') id: string) {
+    return lerImplantacao(id);
+  }
+
+  @Post(':id/implantacao/ponte')
+  async ponte(@Param('id') id: string, @Body() body: unknown) {
+    const b = validar(z.object({ url: z.string().url(), chave: z.string().optional() }), body);
+    try {
+      return await ligarPonte(id, b.url, b.chave);
+    } catch (e) {
+      throw new BadRequestException(`Não consegui ler o sistema: ${(e as Error).message}`);
+    }
+  }
+
+  @Delete(':id/implantacao/ponte')
+  async semPonte(@Param('id') id: string) {
+    await desligarPonte(id);
+    return { ok: true };
+  }
+
+  @Post(':id/implantacao/:chave')
+  async marcar(@Param('id') id: string, @Param('chave') chave: string, @Body() body: unknown) {
+    const b = validar(z.object({ valor: z.string(), nota: z.string().nullish() }), body);
+    try {
+      return await marcarPasso(id, chave, b.valor, b.nota, 'Wil');
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+
   @Post(':id/conferir')
   conferir(@Param('id') id: string) {
     return conferirProjeto(id);
@@ -64,14 +97,14 @@ export class ProjetosController {
   /** Lista de entregas/módulos para finalizar: adicionar, mudar status, remover. */
   @Post(':id/modulos')
   async modulos(@Param('id') id: string, @Body() body: unknown) {
-    const b = validar(z.object({ acao: z.enum(['adicionar', 'status', 'remover', 'varios']), nome: z.string().optional(), nomes: z.array(z.string()).optional(), modulo_id: z.string().optional(), status: z.enum(['pendente', 'andamento', 'pronto']).optional(), obs: z.string().nullish() }), body);
+    const b = validar(z.object({ acao: z.enum(['adicionar', 'status', 'remover', 'varios']), nome: z.string().optional(), nomes: z.array(z.string()).optional(), modulo_id: z.string().optional(), status: z.enum(['pendente', 'andamento', 'pronto']).optional(), obs: z.string().nullish(), grupo: z.string().nullish(), descricao: z.string().nullish(), nome_novo: z.string().optional() }), body);
     const p = existe(await q1('select modulos, cliente_id, nome from projetos where id=$1', [id]));
-    let lista: { id: string; nome: string; status: string; obs?: string | null; pronto_em?: string | null }[] = p.modulos ?? [];
-    if (b.acao === 'adicionar' && b.nome) lista.push({ id: randomUUID(), nome: b.nome, status: 'pendente', obs: b.obs ?? null });
-    if (b.acao === 'varios') for (const n of b.nomes ?? []) if (n.trim()) lista.push({ id: randomUUID(), nome: n.trim(), status: 'pendente' });
+    let lista: { id: string; nome: string; status: string; obs?: string | null; pronto_em?: string | null; grupo?: string | null; descricao?: string | null }[] = p.modulos ?? [];
+    if (b.acao === 'adicionar' && b.nome) lista.push({ id: randomUUID(), nome: b.nome, status: 'pendente', obs: b.obs ?? null, grupo: b.grupo ?? null, descricao: b.descricao ?? null });
+    if (b.acao === 'varios') for (const n of b.nomes ?? []) if (n.trim()) lista.push({ id: randomUUID(), nome: n.trim(), status: 'pendente', grupo: b.grupo ?? null });
     if (b.acao === 'remover') lista = lista.filter((m) => m.id !== b.modulo_id);
     if (b.acao === 'status') {
-      lista = lista.map((m) => (m.id === b.modulo_id ? { ...m, status: b.status ?? m.status, obs: b.obs !== undefined ? b.obs : m.obs, pronto_em: b.status === 'pronto' ? new Date().toISOString().slice(0, 10) : b.status ? null : m.pronto_em } : m));
+      lista = lista.map((m) => (m.id === b.modulo_id ? { ...m, status: b.status ?? m.status, obs: b.obs !== undefined ? b.obs : m.obs, grupo: b.grupo !== undefined ? b.grupo : m.grupo, descricao: b.descricao !== undefined ? b.descricao : m.descricao, nome: b.nome_novo?.trim() || m.nome, pronto_em: b.status === 'pronto' ? new Date().toISOString().slice(0, 10) : b.status ? null : m.pronto_em } : m));
       const m = lista.find((x) => x.id === b.modulo_id);
       if (m && b.status === 'pronto') await registrar(p.cliente_id, 'implantacao', `${p.nome}: "${m.nome}" pronto`, { tipo: 'projetos', id });
     }
