@@ -42,13 +42,14 @@ export class ProjetosController {
   @Get(':id/completo')
   async completo(@Param('id') id: string) {
     const p = existe(await q1('select p.*, c.nome as cliente_nome, c.cor as cliente_cor from projetos p join clientes c on c.id=p.cliente_id where p.id=$1', [id]), 'Projeto não encontrado.');
-    const [etapas, tarefas, chamados, horas] = await Promise.all([
+    const [etapas, tarefas, chamados, horas, ponte] = await Promise.all([
       q('select * from projeto_etapas where projeto_id=$1 order by ordem', [id]),
       q(`select * from tarefas where projeto_id=$1 order by status, prazo nulls last`, [id]),
       q(`select id, numero, titulo, status, prioridade, criado_em from chamados where projeto_id=$1 order by criado_em desc limit 20`, [id]),
       q1(`select coalesce(sum(minutos),0)::int as minutos from horas where projeto_id=$1`, [id]),
+      q1(`select (retrato->>'feitos')::int as feitos, (retrato->>'total')::int as total from projeto_pontes where projeto_id=$1`, [id]),
     ]);
-    return { ...p, endereco: enderecoStatus(p), etapas, tarefas, chamados, minutos: horas.minutos };
+    return { ...p, endereco: enderecoStatus(p), etapas, tarefas, chamados, minutos: horas.minutos, ponte: ponte ?? null };
   }
 
   /** Passos da implantação lidos ao vivo do sistema do cliente (mesmo formato da tela de lá). */
