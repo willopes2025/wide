@@ -5,7 +5,7 @@ import { avisarCliente } from '../servicos/clientes';
 import { ConfigEmpresa, lerConfig, urlPortal } from '../servicos/config';
 import { triarChamado } from '../servicos/ia';
 import { avisarWide } from '../servicos/notificar';
-import { existe, so, validar } from './comum';
+import { existe, Publico, so, validar } from './comum';
 
 /** Prazo de primeira resposta, em horas, por prioridade (ajustável em Configurações › Empresa). */
 const SLA_PADRAO: Record<string, number> = { urgente: 2, alta: 8, media: 24, baixa: 72 };
@@ -76,6 +76,14 @@ export class SuporteController {
     return abrirChamado(b);
   }
 
+  /** Aviso dos sistemas dos clientes (Suporte da Wide): só faz o Hub buscar pela ponte já cadastrada. */
+  @Publico()
+  @Post('ponte/avisar')
+  avisar(@Body() body: unknown) {
+    const b = validar(z.object({ url: z.string().url().max(300) }), body);
+    return import('../servicos/chamados-sistemas').then((m) => m.avisoDoSistema(b.url));
+  }
+
   /** Entrada para outros sistemas (Widezap, e-mail, formulário do site) com x-api-key. */
   @Post('entrada/chamado')
   async entrada(@Body() body: unknown) {
@@ -113,6 +121,8 @@ export class SuporteController {
       envio = await avisarCliente(ch.cliente_id, 'todos', `Chamado #${ch.numero}: ${ch.titulo}`, `Resposta da Wide no chamado #${ch.numero}:\n\n${b.texto}`, `${urlPortal()}/portal/chamado/${ch.token}`, 'Ver chamado');
     }
     if (status !== ch.status) await registrar(ch.cliente_id, 'suporte', `Chamado #${ch.numero} → ${status}`, { tipo: 'chamados', id });
+    // Chamado aberto no sistema do cliente: a resposta e a situação aparecem lá na hora.
+    if (ch.externo_id) await import('../servicos/chamados-sistemas').then((m) => m.devolverChamado(id)).catch((e) => console.error('devolver chamado', (e as Error).message));
     return { ok: true, envio };
   }
 
