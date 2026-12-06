@@ -49,6 +49,7 @@ export function ImplantacaoSistema({ id }: { id: string }) {
       const novo = await api<L>(`/projetos/${id}/implantacao/${encodeURIComponent(chave)}`, { body: { valor, nota } });
       qc.setQueryData(['implantacao', id], novo);
       qc.invalidateQueries({ queryKey: ['r', 'projetos'] });
+      qc.invalidateQueries({ queryKey: ['projeto', id] });
     } catch (e) {
       avisar((e as Error).message, 'erro');
     } finally {
