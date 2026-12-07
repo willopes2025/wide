@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, Get, Param, Patch, Post } from '@nestjs/common';
 import { z } from 'zod';
 import { q, q1 } from '../db/conexao';
-import { montarFila, priorizar } from '../servicos/fila';
+import { gravarClassificacao, montarFila, priorizar } from '../servicos/fila';
 import { marcarPasso } from '../servicos/implantacao';
 import { validar } from './comum';
 
@@ -17,6 +17,13 @@ export class FilaController {
   @Post('reclassificar')
   reclassificar() {
     return montarFila(true);
+  }
+
+  /** Classificação em lote feita pelo Claude (não mexe no que foi escolhido à mão). */
+  @Post('classificar')
+  classificar(@Body() body: unknown) {
+    const b = validar(z.object({ itens: z.array(z.object({ projeto_id: z.string().uuid(), chave: z.string(), prioridade: z.enum(['urgente', 'importante', 'circunstancial']), motivo: z.string().max(200).nullish() })).max(500) }), body);
+    return gravarClassificacao(b.itens);
   }
 
   @Patch(':projeto/:chave')

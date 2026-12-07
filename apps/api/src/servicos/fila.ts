@@ -130,3 +130,13 @@ export async function priorizar(projetoId: string, chave: string, d: { prioridad
     await q(`update fila_prioridades set adiado_ate = case when $3::int is null then null else current_date + $3::int end, atualizado_em=now() where projeto_id=$1 and chave=$2`, [projetoId, chave, d.adiar_dias]);
   }
 }
+
+/** Grava uma classificação vinda de fora (Claude pelo MCP/Hub). Não sobrescreve o que você escolheu à mão. */
+export async function gravarClassificacao(itens: { projeto_id: string; chave: string; prioridade: Prioridade; motivo?: string | null }[]) {
+  for (const i of itens) {
+    await q(`insert into fila_prioridades (projeto_id, chave, prioridade, motivo) values ($1,$2,$3,$4)
+      on conflict (projeto_id, chave) do update set prioridade=excluded.prioridade, motivo=excluded.motivo, atualizado_em=now() where fila_prioridades.manual=false`,
+      [i.projeto_id, i.chave, i.prioridade, i.motivo ?? null]);
+  }
+  return { gravados: itens.length };
+}

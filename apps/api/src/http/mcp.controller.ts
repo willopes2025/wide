@@ -1,5 +1,5 @@
 import { lerImplantacao, marcarPasso } from '../servicos/implantacao';
-import { montarFila } from '../servicos/fila';
+import { gravarClassificacao, montarFila } from '../servicos/fila';
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { q, q1 } from '../db/conexao';
@@ -243,8 +243,14 @@ const FERRAMENTAS: { name: string; description: string; inputSchema: object; faz
     fazer: async (a) => {
       const f = await montarFila();
       const it = f.itens.filter((i) => !i.adiado_ate && (!a.prioridade || i.prioridade === a.prioridade)).slice(0, Number(a.limite) || 30);
-      return { totais: f.totais, itens: it.map((i) => ({ prioridade: i.prioridade, projeto: i.projeto, grupo: i.grupo, titulo: i.titulo, detalhe: i.detalhe, situacao: i.rotulo, chave: i.chave, motivo: i.motivo, link: i.link })) };
+      return { totais: f.totais, itens: it.map((i) => ({ projeto_id: i.projeto_id, prioridade: i.prioridade, projeto: i.projeto, grupo: i.grupo, titulo: i.titulo, detalhe: i.detalhe, situacao: i.rotulo, chave: i.chave, motivo: i.motivo, link: i.link })) };
     },
+  },
+  {
+    name: 'classificar_pendencias',
+    description: 'Grava a prioridade (urgente, importante, circunstancial) e o motivo de pendências da fila. Use fila_pendencias antes para pegar projeto_id e chave. Não muda o que o Wil escolheu à mão.',
+    inputSchema: { type: 'object', properties: { itens: { type: 'array', items: { type: 'object', properties: { projeto_id: { type: 'string' }, chave: { type: 'string' }, prioridade: { type: 'string', enum: ['urgente', 'importante', 'circunstancial'] }, motivo: { type: 'string' } }, required: ['projeto_id', 'chave', 'prioridade'] } } }, required: ['itens'] },
+    fazer: async (a) => gravarClassificacao(a.itens as never),
   },
   {
     name: 'ver_implantacao',
