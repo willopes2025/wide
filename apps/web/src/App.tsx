@@ -1,3 +1,4 @@
+import { Fila } from './telas/Fila';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { token } from './api';
 import { Layout } from './componentes/Layout';
@@ -45,6 +46,7 @@ export function App() {
             <Route path="contratos" element={<Contratos />} />
             <Route path="contratos/:id" element={<Contratos />} />
             <Route path="implantacoes" element={<Implantacoes />} />
+            <Route path="fila" element={<Fila />} />
             <Route path="implantacoes/:id" element={<Implantacoes />} />
             <Route path="conteudo" element={<Conteudo />} />
             <Route path="trafego" element={<Trafego />} />

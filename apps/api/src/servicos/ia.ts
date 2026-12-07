@@ -1,15 +1,15 @@
 import { ConfigAnthropic, lerConfig } from './config';
 
 /** Uma chamada simples ao Claude que devolve JSON. Sem chave configurada, devolve null. */
-export async function iaJson<T>(sistema: string, texto: string): Promise<T | null> {
+export async function iaJson<T>(sistema: string, texto: string, maxTokens = 600): Promise<T | null> {
   const c = await lerConfig<ConfigAnthropic>('anthropic');
   if (!c.chave) return null;
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-api-key': c.chave, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({ model: c.modelo || 'claude-haiku-5-5', max_tokens: 600, system: sistema + '\nResponda só com JSON válido, sem texto fora dele.', messages: [{ role: 'user', content: texto }] }),
-      signal: AbortSignal.timeout(30_000),
+      body: JSON.stringify({ model: c.modelo || 'claude-haiku-5-5', max_tokens: maxTokens, system: sistema + '\nResponda só com JSON válido, sem texto fora dele.', messages: [{ role: 'user', content: texto }] }),
+      signal: AbortSignal.timeout(60_000),
     });
     if (!r.ok) return null;
     const j = await r.json();

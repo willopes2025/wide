@@ -1,4 +1,5 @@
 import { lerImplantacao, marcarPasso } from '../servicos/implantacao';
+import { montarFila } from '../servicos/fila';
 import { Body, Controller, Get, HttpCode, Post, Res } from '@nestjs/common';
 import type { Response } from 'express';
 import { q, q1 } from '../db/conexao';
@@ -233,6 +234,16 @@ const FERRAMENTAS: { name: string; description: string; inputSchema: object; faz
       if (a.etapa_concluida) await q(`update projeto_etapas set status='concluida', concluida_em=current_date where projeto_id=$1 and nome ilike $2`, [p.id, `%${a.etapa_concluida}%`]);
       const { projeto, etapa_concluida, ...resto } = a; // eslint-disable-line @typescript-eslint/no-unused-vars
       return gravar('projetos', resto, p.id);
+    },
+  },
+  {
+    name: 'fila_pendencias',
+    description: 'Fila única das pendências de implantação de todas as lojas/clientes, separada em urgente, importante e circunstancial, na ordem de tratar.',
+    inputSchema: { type: 'object', properties: { prioridade: { type: 'string', enum: ['urgente', 'importante', 'circunstancial'] }, limite: { type: 'number' } } },
+    fazer: async (a) => {
+      const f = await montarFila();
+      const it = f.itens.filter((i) => !i.adiado_ate && (!a.prioridade || i.prioridade === a.prioridade)).slice(0, Number(a.limite) || 30);
+      return { totais: f.totais, itens: it.map((i) => ({ prioridade: i.prioridade, projeto: i.projeto, grupo: i.grupo, titulo: i.titulo, detalhe: i.detalhe, situacao: i.rotulo, chave: i.chave, motivo: i.motivo, link: i.link })) };
     },
   },
   {
