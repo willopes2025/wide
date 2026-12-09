@@ -7,7 +7,7 @@ import { dataHora, quando } from '../formato';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
-type Aba = 'empresa' | 'asaas' | 'smtp' | 'whatsapp' | 'postagens' | 'meta_ads' | 'github' | 'anthropic' | 'api' | 'envios' | 'senha';
+type Aba = 'empresa' | 'asaas' | 'smtp' | 'whatsapp' | 'postagens' | 'meta_ads' | 'github' | 'anthropic' | 'transcricao' | 'api' | 'envios' | 'senha';
 
 const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destino' | 'simples' }> = {
   empresa: {
@@ -77,6 +77,15 @@ const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destin
     teste: 'simples',
     campos: [{ k: 'token', r: 'Token', largo: true }],
   },
+  transcricao: {
+    texto: 'Chave para transcrever áudios (menu Transcrever áudios). OpenAI: rápida e barata (gpt-4o-mini-transcribe). ElevenLabs (Scribe): separa quem está falando, bom para ligações e reuniões.',
+    campos: [
+      { k: 'provedor', r: 'Serviço', tipo: 'opcoes', opcoes: [{ v: 'openai', t: 'OpenAI' }, { v: 'elevenlabs', t: 'ElevenLabs' }] },
+      { k: 'chave', r: 'Chave de API', largo: true },
+      { k: 'modelo', r: 'Modelo', ajuda: 'Vazio = padrão (gpt-4o-mini-transcribe ou scribe_v1)' },
+      { k: 'separarFalantes', r: 'Separar quem fala (só ElevenLabs)', tipo: 'bool' },
+    ],
+  },
   anthropic: {
     texto: 'Chave da Anthropic (Claude) para a triagem automática dos chamados.',
     teste: 'simples',
@@ -92,7 +101,7 @@ export function Configuracoes() {
       <Cabecalho titulo="Configurações" />
       <Abas ativa={aba} mudar={setAba} abas={[
         { v: 'empresa', t: 'Wide' }, { v: 'asaas', t: 'Asaas e NFS-e' }, { v: 'smtp', t: 'E-mail' }, { v: 'whatsapp', t: 'WhatsApp' }, { v: 'postagens', t: 'Postagens' }, { v: 'meta_ads', t: 'Meta Ads' },
-        { v: 'github', t: 'GitHub' }, { v: 'anthropic', t: 'IA' }, { v: 'api', t: 'MCP e API' }, { v: 'envios', t: 'Envios' }, { v: 'senha', t: 'Senha' },
+        { v: 'github', t: 'GitHub' }, { v: 'anthropic', t: 'IA' }, { v: 'transcricao', t: 'Transcrição' }, { v: 'api', t: 'MCP e API' }, { v: 'envios', t: 'Envios' }, { v: 'senha', t: 'Senha' },
       ]} />
       {!q.data ? <Carregando /> : FORMS[aba] ? <Form chave={aba} dados={q.data} /> : aba === 'api' ? <Api dados={q.data} /> : aba === 'envios' ? <Envios /> : <Senha />}
     </div>

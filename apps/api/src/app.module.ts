@@ -3,6 +3,7 @@ import { APP_GUARD } from '@nestjs/core';
 import { AuthController, GuardaLogin } from './http/auth';
 import { ClientesController } from './http/clientes.controller';
 import { FilaController } from './http/fila.controller';
+import { TranscricoesController } from './http/transcricoes.controller';
 import { ComercialController } from './http/comercial.controller';
 import { Publico } from './http/comum';
 import { ConfigController } from './http/config.controller';
@@ -32,7 +33,7 @@ class SaudeController {
 @Module({
   controllers: [
     SaudeController, AuthController, RecursosController, ClientesController, ComercialController, ContratosController, ProjetosController,
-    ConteudoController, SuporteController, PonteSuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController, SocialController, WhatsappController, ChatController, FilaController,
+    ConteudoController, SuporteController, PonteSuporteController, FinanceiroController, PainelController, PortalController, ConfigController, McpController, SocialController, WhatsappController, ChatController, FilaController, TranscricoesController,
   ],
   providers: [{ provide: APP_GUARD, useClass: GuardaLogin }],
 })

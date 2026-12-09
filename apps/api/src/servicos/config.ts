@@ -13,6 +13,7 @@ export const SEGREDOS: Record<string, string[]> = {
   postagens: ['token'],
   github: ['token'],
   meta_ads: ['token'],
+  transcricao: ['chave'],
 };
 
 export interface ConfigAsaas { chave?: string; ambiente?: 'producao' | 'sandbox'; webhookToken?: string; servicoMunicipalId?: string; servicoMunicipalCodigo?: string; servicoDescricao?: string; issAliquota?: number; nfseAutomatica?: boolean }
@@ -20,6 +21,7 @@ export interface ConfigSmtp { host?: string; porta?: number; usuario?: string; s
 export interface ConfigWhatsapp { provedor?: 'zapi' | 'evolution'; url?: string; instancia?: string; token?: string; clientToken?: string; avisarNumero?: string }
 export interface ConfigPostagens { url?: string; token?: string }
 export interface ConfigGithub { token?: string }
+export interface ConfigTranscricao { provedor?: 'openai' | 'elevenlabs'; chave?: string; modelo?: string; separarFalantes?: boolean }
 export interface ConfigAnthropic { chave?: string; modelo?: string }
 export interface ConfigEmpresa { nome?: string; cnpj?: string; endereco?: string; representante?: string; cpfRepresentante?: string; email?: string; telefone?: string; cidadeForo?: string; slaHoras?: Record<string, number> }
 
