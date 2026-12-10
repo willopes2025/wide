@@ -16,6 +16,7 @@ import { ConteudoController } from './conteudo.controller';
 import { SuporteController } from './suporte.controller';
 import { SocialController } from './social.controller';
 import { enviarAoAsaas, marcarPaga, gerarRecorrencias } from '../servicos/financeiro';
+import { listarVisitas } from '../servicos/propostas';
 
 /**
  * MCP do Hub Wide: o Claude conversa com o sistema (Streamable HTTP, JSON-RPC).
@@ -160,6 +161,12 @@ const FERRAMENTAS: { name: string; description: string; inputSchema: object; faz
     description: 'Cadastra um lead no funil comercial da Wide.',
     inputSchema: { type: 'object', properties: { nome: { type: 'string' }, empresa: { type: 'string' }, telefone: { type: 'string' }, email: { type: 'string' }, origem: { type: 'string', enum: ['site', 'instagram', 'whatsapp', 'indicacao', 'wideleads', 'anuncio', 'evento', 'prospeccao', 'outro'] }, interesse: { type: 'string' }, cnpj: { type: 'string' } }, required: ['nome'] },
     fazer: (a) => gravar('leads', a),
+  },
+  {
+    name: 'visitas_proposta',
+    description: 'Quando e quantas vezes o cliente abriu o link da proposta (apresentação), com aparelho e tempo na página. Use o id da proposta.',
+    inputSchema: { type: 'object', properties: { id: { type: 'string' } }, required: ['id'] },
+    fazer: async (a) => ({ proposta: await q1('select id, titulo, visualizacoes, primeira_visualizacao_em, ultima_visualizacao_em from propostas where id=$1', [a.id]), aberturas: await listarVisitas(a.id) }),
   },
   {
     name: 'abrir_chamado',

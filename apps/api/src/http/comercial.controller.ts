@@ -1,4 +1,5 @@
-import { BadRequestException, Body, Controller, Get, Param, Post } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Get, HttpCode, Param, Post, Req } from '@nestjs/common';
+import type { Request } from 'express';
 import { z } from 'zod';
 import { q, q1, registrar, transacao } from '../db/conexao';
 import { avisarCliente, reais } from '../servicos/clientes';
@@ -6,6 +7,7 @@ import { consultarCnpj } from '../servicos/cnpj';
 import { urlPortal } from '../servicos/config';
 import { avisarWide, enviarEmail, enviarWhatsapp, botaoEmail, esc } from '../servicos/notificar';
 import { existe, Publico, so, validar } from './comum';
+import { listarVisitas, registrarVisita } from '../servicos/propostas';
 
 @Controller()
 export class ComercialController {
@@ -86,6 +88,28 @@ export class ComercialController {
     return c;
   }
 
+  /** Apresentação em HTML da proposta (abre em clientes.wideic.com/portal/p/<token>). */
+  @Post('propostas/:id/apresentacao')
+  async definirApresentacao(@Param('id') id: string, @Body() body: unknown) {
+    const { html } = validar(z.object({ html: z.string().min(20).max(30_000_000) }), body);
+    existe(await q1('select id from propostas where id=$1', [id]));
+    await q(`insert into proposta_apresentacoes (proposta_id, html) values ($1,$2)
+      on conflict (proposta_id) do update set html=excluded.html, atualizado_em=now()`, [id, html]);
+    return { ok: true };
+  }
+
+  @Post('propostas/:id/apresentacao/remover')
+  async removerApresentacao(@Param('id') id: string) {
+    await q('delete from proposta_apresentacoes where proposta_id=$1', [id]);
+    return { ok: true };
+  }
+
+  /** Cada abertura do link pelo cliente: quando, aparelho e tempo na página. */
+  @Get('propostas/:id/visitas')
+  visitas(@Param('id') id: string) {
+    return listarVisitas(id);
+  }
+
   // ---------------------------------------------------------------- página pública da proposta
   @Publico()
   @Get('publico/proposta/:token')
@@ -95,9 +119,19 @@ export class ComercialController {
     return {
       titulo: p.titulo, para: p.para, conteudo: p.conteudo, validade: p.validade, status: p.status, video_url: p.video_url, pdf_url: p.pdf_url,
       mostrar_preco: p.mostrar_preco,
+      tem_apresentacao: !!(await q1('select 1 from proposta_apresentacoes where proposta_id=$1', [p.id])),
       itens: itens.map((i) => (p.mostrar_preco ? i : { ...i, valor_centavos: undefined })),
       valor_total_centavos: p.mostrar_preco ? p.valor_total_centavos : null,
     };
+  }
+
+  /** Rastreio de abertura chamado pela página da apresentação (robôs de prévia não executam e não contam). */
+  @Publico()
+  @Post('publico/proposta/:token/visita')
+  @HttpCode(200)
+  async visita(@Param('token') token: string, @Body() body: unknown, @Req() req: Request) {
+    const b = (body ?? {}) as { visita?: string; segundos?: number };
+    return (await registrarVisita(token, req.ip, String(req.headers['user-agent'] ?? ''), b)) ?? { visita: null };
   }
 
   @Publico()

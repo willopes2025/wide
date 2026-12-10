@@ -336,6 +336,7 @@ function VerProposta() {
   const responder = async (acao: string) => { try { await api(`/publico/proposta/${token}/${acao}`, { body: { comentario: coment || undefined } }); qc.invalidateQueries({ queryKey: ['proposta-pub'] }); avisar(acao === 'aceitar' ? 'Proposta aceita! A Wide vai falar com você.' : 'Resposta enviada.'); } catch (e) { avisar((e as Error).message, 'erro'); } };
   return (
     <Moldura titulo={p.titulo} sub={`Para ${p.para}${p.validade ? ` · válida até ${data(p.validade)}` : ''}`}>
+      {p.tem_apresentacao && <a href={`/portal/p/${token}`} className="bloco mb-4 flex items-center gap-2 p-4 font-medium">▶ Ver a apresentação completa <ExternalLink size={14} /></a>}
       {p.video_url && <a href={p.video_url} target="_blank" rel="noreferrer" className="bloco mb-4 flex items-center gap-2 p-4 font-medium">▶ Assistir a apresentação em vídeo <ExternalLink size={14} /></a>}
       {p.conteudo && <article className="bloco mb-4 whitespace-pre-wrap p-6 text-[15px] leading-relaxed">{p.conteudo}</article>}
       <section className="bloco mb-4 p-5">

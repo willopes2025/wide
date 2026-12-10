@@ -1,12 +1,12 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Trash2 } from 'lucide-react';
+import { Eye, Plus, Trash2, Upload } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { Abas, BotaoAcao, Cabecalho, Carregando, col, Copiar, Crud, EditarRegistro, Formulario, Selo } from '../componentes/base';
 import { Modal, useAviso } from '../componentes/ui';
 import { CAMPOS } from '../campos';
-import { data, linkPortal, reais, reaisCurto, telefone } from '../formato';
+import { data, dataHora, linkPortal, reais, reaisCurto, telefone } from '../formato';
 import { cor, rotulo } from '../rotulos';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -57,6 +57,7 @@ function Funil({ abrir }: { abrir: (l: L) => void }) {
                   <div className="font-medium">{l.empresa || l.nome}</div>
                   {l.empresa && <div className="text-[12.5px] text-apoio">{l.nome}</div>}
                   <div className="mt-1.5 flex flex-wrap items-center gap-1.5"><Selo grupo="origem" v={l.origem} pequeno />{l.valor_estimado_centavos ? <span className="valor text-[12px]">{reais(l.valor_estimado_centavos)}</span> : null}</div>
+                  {Number(l.proposta_visualizacoes) > 0 && <div className="mt-1.5 flex items-center gap-1 text-[12px] text-ok"><Eye size={13} /> Proposta vista {l.proposta_visualizacoes}x · {dataHora(l.proposta_vista_em)}</div>}
                   {l.proxima_acao && <div className={`mt-1.5 text-[12px] ${l.proxima_acao_em && l.proxima_acao_em < new Date().toISOString().slice(0, 10) ? 'text-wide' : 'text-apoio'}`}>→ {l.proxima_acao}{l.proxima_acao_em ? ` (${data(l.proxima_acao_em)})` : ''}</div>}
                 </div>
               ))}
@@ -105,6 +106,7 @@ function Propostas() {
         {!q.data ? <Carregando /> : !q.data.length ? <div className="p-8 text-center text-apoio">Nenhuma proposta.</div> : q.data.map((x) => (
           <button key={x.id} onClick={() => setP(x)} className="flex w-full items-center gap-3 px-4 py-3 text-left hover:bg-papel">
             <div className="flex-1"><div className="font-medium">{x.titulo}</div><div className="text-[12.5px] text-apoio">{x.cliente_nome ?? x.lead_nome ?? '—'}{x.validade ? ` · válida até ${data(x.validade)}` : ''}</div></div>
+            <Aberturas p={x} />
             <span className="valor">{x.mostrar_preco ? reais(x.valor_total_centavos) : 'sem preço'}</span>
             <Selo grupo="proposta" v={x.status} pequeno />
           </button>
@@ -140,6 +142,7 @@ function PropostaModal({ proposta, fechar }: { proposta: L | null; fechar: () =>
           {proposta.status === 'aceita' && <BotaoAcao rotulo="Gerar contrato" caminho={`/propostas/${proposta.id}/contrato`} aoTerminar={(r) => nav(`/contratos/${r.id}`)} ok="Contrato criado em rascunho." />}
         </div>
       )}
+      {proposta.id && <Apresentacao proposta={proposta} />}
       <Formulario
         campos={[
           { k: 'titulo', r: 'Título', obrigatorio: true, largo: true },
@@ -186,5 +189,61 @@ function PropostaModal({ proposta, fechar }: { proposta: L | null; fechar: () =>
         excluir={proposta.id ? async () => { await api(`/r/propostas/${proposta.id}`, { method: 'DELETE' }); qc.invalidateQueries(); fechar(); } : undefined}
       />
     </Modal>
+  );
+}
+
+function Aberturas({ p }: { p: L }) {
+  const n = Number(p.visualizacoes ?? 0);
+  if (n > 0) return <span className="flex items-center gap-1 text-[12.5px] text-ok" title={`Primeira: ${dataHora(p.primeira_visualizacao_em)}`}><Eye size={14} /> {n}x · {dataHora(p.ultima_visualizacao_em)}</span>;
+  if (p.status === 'enviada' || p.tem_apresentacao) return <span className="text-[12.5px] text-apoio">não aberta</span>;
+  return null;
+}
+
+const tempo = (s: number) => (s < 60 ? `${s}s` : `${Math.floor(s / 60)}min ${String(s % 60).padStart(2, '0')}s`);
+
+/** Apresentação em HTML com link rastreado e a lista de aberturas do cliente. */
+function Apresentacao({ proposta }: { proposta: L }) {
+  const qc = useQueryClient();
+  const avisar = useAviso();
+  const [enviando, setEnviando] = useState(false);
+  const visitas = useQuery({ queryKey: ['visitas', proposta.id], queryFn: () => api<L[]>(`/propostas/${proposta.id}/visitas`), refetchInterval: 30_000 });
+  const link = linkPortal(`/portal/p/${proposta.token}`);
+  const subir = async (f?: File) => {
+    if (!f) return;
+    setEnviando(true);
+    try {
+      await api(`/propostas/${proposta.id}/apresentacao`, { body: { html: await f.text() } });
+      qc.invalidateQueries();
+      avisar('Apresentação publicada.');
+    } catch (e) { avisar((e as Error).message, 'erro'); } finally { setEnviando(false); }
+  };
+  const lista = visitas.data ?? [];
+  return (
+    <div className="bloco mb-5 p-4">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        <span className="font-semibold">Apresentação (link rastreado)</span>
+        {proposta.tem_apresentacao ? <span className="text-[12.5px] text-ok">publicada</span> : <span className="text-[12.5px] text-apoio">nenhuma ainda</span>}
+        <label className="btn-leve ml-auto cursor-pointer"><Upload size={15} /> {enviando ? 'Enviando…' : proposta.tem_apresentacao ? 'Trocar HTML' : 'Enviar HTML'}
+          <input type="file" accept=".html,.htm,text/html" className="hidden" onChange={(e) => subir(e.target.files?.[0])} />
+        </label>
+      </div>
+      {proposta.tem_apresentacao && (
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <code className="rounded bg-papel px-2 py-1 text-[12.5px]">{link}</code>
+          <Copiar texto={link} />
+          <a className="btn-leve" href={`${link}?previa=1`} target="_blank" rel="noreferrer">Ver (não conta como abertura)</a>
+        </div>
+      )}
+      <div className="text-[13px]">
+        <div className="mb-1 flex items-center gap-1 font-medium"><Eye size={14} /> {lista.length ? `Aberta ${lista.length}x` : 'Ainda não foi aberta pelo cliente'}</div>
+        {lista.slice(0, 20).map((v) => (
+          <div key={v.id} className="flex gap-3 border-t border-linha py-1.5 text-apoio">
+            <span className="w-[110px] text-tinta">{dataHora(v.aberta_em)}</span>
+            <span className="flex-1">{v.dispositivo} · {v.sistema} · {v.navegador}</span>
+            <span>{tempo(Number(v.segundos ?? 0))} na página</span>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
