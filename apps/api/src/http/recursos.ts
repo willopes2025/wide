@@ -61,7 +61,9 @@ export const RECURSOS: Record<string, Recurso> = {
     ordem: 't.atualizado_em desc',
     busca: ['nome', 'empresa', 'telefone', 'email'],
     rotulo: (r) => String(r.empresa || r.nome),
-    extra: `(select count(*) from propostas p where p.lead_id=t.id) as propostas`,
+    extra: `(select count(*) from propostas p where p.lead_id=t.id) as propostas,
+      (select coalesce(sum(p.visualizacoes),0) from propostas p where p.lead_id=t.id) as proposta_visualizacoes,
+      (select max(p.ultima_visualizacao_em) from propostas p where p.lead_id=t.id) as proposta_vista_em`,
   },
   propostas: {
     tabela: 'propostas',
@@ -69,7 +71,8 @@ export const RECURSOS: Record<string, Recurso> = {
     ordem: 't.criado_em desc',
     busca: ['titulo'],
     rotulo: (r) => String(r.titulo),
-    extra: `${CLI}, (select coalesce(l.empresa, l.nome) from leads l where l.id=t.lead_id) as lead_nome`,
+    extra: `${CLI}, (select coalesce(l.empresa, l.nome) from leads l where l.id=t.lead_id) as lead_nome,
+      exists(select 1 from proposta_apresentacoes a where a.proposta_id=t.id) as tem_apresentacao`,
   },
   contrato_modelos: {
     tabela: 'contrato_modelos',
