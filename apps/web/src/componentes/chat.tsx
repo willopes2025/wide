@@ -573,7 +573,7 @@ export function ImportarConversa({ aberto, fechar, abrir, inicial }: { aberto: b
             <input type="file" hidden accept=".txt,.zip,text/plain,application/zip" onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} />
           </label>
         )}
-        <p className="text-[12px] text-suave">As mensagens importadas não contam como não lidas e não viram tópicos no Suporte.</p>
+        <p className="text-[12px] text-suave">{ir.isPending ? 'Buscando e baixando áudios e fotos… conversas longas levam 1 a 2 minutos.' : 'As mensagens importadas não contam como não lidas e não viram tópicos no Suporte.'}</p>
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-leve" onClick={fechar}>Cancelar</button>
           <button className="btn-principal" disabled={ir.isPending || !telOk || (modo === 'arquivo' && !arquivo)}>{ir.isPending ? 'Importando…' : 'Importar'}</button>
