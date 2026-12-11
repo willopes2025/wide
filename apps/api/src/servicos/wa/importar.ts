@@ -77,32 +77,39 @@ async function gravar(convId: string, ms: (MensagemEntrada & { quando: Date })[]
 export async function importarDoServidor(telefone: string, nome: string | null, limite = 1000) {
   const cr = await credenciais();
   const conv = await conversaDoNumero(telefone, nome);
-  const registros: unknown[] = [];
-  for (const t of variacoes(conv.telefone)) {
-    for (const sufixo of ['@s.whatsapp.net']) {
-      for (let pagina = 1; registros.length < limite && pagina <= 50; pagina++) {
-        const r = await fetch(`${cr.url}/chat/findMessages/${encodeURIComponent(cr.instancia)}`, {
-          method: 'POST',
-          headers: { apikey: cr.chave, 'content-type': 'application/json' },
-          body: JSON.stringify({ where: { key: { remoteJid: `${t}${sufixo}` } }, page: pagina, offset: 100 }),
-          signal: AbortSignal.timeout(60_000),
-        });
-        if (!r.ok) {
-          if (r.status === 404) throw new ErroCanal('O servidor do WhatsApp não tem a busca de histórico ligada.');
-          throw new ErroCanal(`O servidor do WhatsApp recusou a busca (${r.status}).`);
-        }
-        const j = (await r.json()) as { messages?: { records?: unknown[]; pages?: number } } | unknown[];
-        const lote = Array.isArray(j) ? j : j.messages?.records ?? [];
-        registros.push(...lote);
-        const paginas = Array.isArray(j) ? 1 : j.messages?.pages ?? 1;
-        if (!lote.length || pagina >= paginas) break;
+  // Onde procurar: o id da conversa visto nas mensagens (pode ser "@lid") e o número com e sem o 9.
+  const vistos = await q(`select distinct midia_ref::jsonb->'key'->>'remoteJid' as jid from wa_mensagens where conversa_id=$1 and midia_ref like '{%'`, [conv.id]).catch(() => []);
+  const jids = [...new Set([conv.jid, ...vistos.map((v) => v.jid), ...variacoes(conv.telefone).map((t) => `${t}@s.whatsapp.net`)].filter(Boolean) as string[])];
+  const registros: Record<string, any>[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const busca: Record<string, number> = {};
+  for (const jid of jids) {
+    busca[jid] = 0;
+    for (let pagina = 1; registros.length < limite && pagina <= 50; pagina++) {
+      const r = await fetch(`${cr.url}/chat/findMessages/${encodeURIComponent(cr.instancia)}`, {
+        method: 'POST',
+        headers: { apikey: cr.chave, 'content-type': 'application/json' },
+        body: JSON.stringify({ where: { key: { remoteJid: jid } }, page: pagina, offset: 100 }),
+        signal: AbortSignal.timeout(90_000),
+      });
+      if (!r.ok) {
+        if (r.status === 404) throw new ErroCanal('O servidor do WhatsApp não tem a busca de histórico ligada.');
+        throw new ErroCanal(`O servidor do WhatsApp recusou a busca (${r.status}).`);
       }
+      const j = (await r.json()) as { messages?: { records?: Record<string, any>[]; pages?: number } } | Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+      const lote = (Array.isArray(j) ? j : j.messages?.records ?? []).filter((x) => (x?.key?.remoteJid ?? jid) === jid);
+      busca[jid] += lote.length;
+      // Conversa "@lid": garante o número de verdade para a leitura.
+      for (const x of lote) if (x.key && !String(x.key.remoteJid).endsWith('@s.whatsapp.net')) x.key.remoteJidAlt = x.key.remoteJidAlt ?? `${conv.telefone}@s.whatsapp.net`;
+      registros.push(...lote);
+      const paginas = Array.isArray(j) ? 1 : j.messages?.pages ?? 1;
+      if (!lote.length || pagina >= paginas) break;
     }
   }
   const lido = lerEvolution({ event: 'messages.upsert', data: registros });
-  const ms = lido.mensagens.sort((a, b) => +a.quando - +b.quando).slice(-limite);
+  const unicas = [...new Map(lido.mensagens.map((m) => [m.idExterno, m])).values()];
+  const ms = unicas.sort((a, b) => +a.quando - +b.quando).slice(-limite);
   const novas = await gravar(conv.id, ms.reverse(), true);
-  return { conversaId: conv.id, encontradas: ms.length, importadas: novas };
+  return { conversaId: conv.id, encontradas: ms.length, importadas: novas, busca };
 }
 
 // ----------------------------------------------------------------- arquivo exportado do celular

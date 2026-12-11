@@ -46,6 +46,8 @@ export interface MensagemEntrada {
   midia?: { ref: string; mime: string | null; nome: string | null };
   quando: Date;
   citaIdExterno?: string;
+  /** Id da conversa no WhatsApp (ex.: 5527...@s.whatsapp.net ou 1234@lid). */
+  jid?: string;
 }
 
 export interface ReacaoEntrada {
@@ -446,6 +448,7 @@ export function lerEvolution(corpo: unknown): Lido {
       const info = msg.imageMessage ?? msg.stickerMessage ?? msg.audioMessage ?? msg.videoMessage ?? doc;
       out.mensagens.push({
         telefone,
+        jid,
         nome: d.pushName ?? null,
         idExterno: String(k.id),
         minha: !!k.fromMe,

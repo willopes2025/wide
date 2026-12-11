@@ -171,6 +171,7 @@ export async function receber(lido: Lido) {
   for (const m of lido.mensagens) {
     if (!m.telefone) continue;
     const conv = await garantirConversa(m.telefone, m.minha ? null : m.nome, !m.minha);
+    if (m.jid && m.jid !== conv.jid) await q('update wa_conversas set jid=$2 where id=$1', [conv.id, m.jid]);
     let caminho: string | null = null;
     let mime: string | null = m.midia?.mime ?? null;
     if (m.midia) {
