@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Bot, Check, CheckCheck, Copy, CornerUpLeft, Download, FileText, Lock, MessageSquareText, Mic, MoreVertical, Paperclip, Pin, PinOff,
-  Plus, Send, Smile, Sparkles, Trash2, X, Zap,
+  Plus, Send, Smile, Sparkles, Trash2, X, Zap, History, Upload,
 } from 'lucide-react';
 import { ClipboardEvent, DragEvent, KeyboardEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../api';
@@ -429,8 +429,8 @@ function PainelRespostas({ empresaId, usar }: { empresaId: string; usar: (t: str
 
 // ------------------------------------------------------------------ menu da conversa
 
-export function MenuConversa({ id, nome, telefone: tel, fixada, mensagens, admin, aoExcluir, renomear }: {
-  id: string; nome: string; telefone: string; fixada: boolean; mensagens: Mensagem[]; admin: boolean; aoExcluir: () => void; renomear: () => void;
+export function MenuConversa({ id, nome, telefone: tel, fixada, mensagens, admin, aoExcluir, renomear, importar }: {
+  id: string; nome: string; telefone: string; fixada: boolean; mensagens: Mensagem[]; admin: boolean; aoExcluir: () => void; renomear: () => void; importar?: () => void;
 }) {
   const qc = useQueryClient();
   const avisar = useAviso();
@@ -474,6 +474,7 @@ export function MenuConversa({ id, nome, telefone: tel, fixada, mensagens, admin
           <button role="menuitem" className={item} onClick={fechar(() => acao.mutate({ rota: '/nao-lida' }))}><MessageSquareText size={16} /> Marcar como não lida</button>
           <button role="menuitem" className={item} onClick={fechar(renomear)}><FileText size={16} /> Mudar o nome do contato</button>
           <button role="menuitem" className={item} onClick={fechar(() => navigator.clipboard?.writeText(tel).then(() => avisar('Telefone copiado.')))}><Copy size={16} /> Copiar o telefone</button>
+          {importar && <button role="menuitem" className={item} onClick={fechar(importar)}><History size={16} /> Importar histórico do WhatsApp</button>}
           <button role="menuitem" className={item} onClick={fechar(exportar)}><Download size={16} /> Exportar a conversa (.txt)</button>
           {admin && (
             <button role="menuitem" className={`${item} text-wide`} onClick={fechar(() => window.confirm(`Excluir a conversa com ${nome}? As mensagens são apagadas do sistema e não voltam. O devedor e o card continuam.`) && acao.mutate({ rota: '', metodo: 'DELETE' }))}>
@@ -511,6 +512,71 @@ export function NovaConversa({ aberto, fechar, abrir }: { aberto: boolean; fecha
         <div className="flex justify-end gap-2">
           <button type="button" className="btn-leve" onClick={fechar}>Cancelar</button>
           <button className="btn-principal" disabled={criar.isPending || f.telefone.replace(/\D/g, '').length < 10}>{criar.isPending ? 'Abrindo…' : 'Abrir conversa'}</button>
+        </div>
+      </form>
+    </Modal>
+  );
+}
+
+// ------------------------------------------------------------------ importar histórico
+
+/** Importa a conversa de um contato: do servidor do WhatsApp ou do arquivo exportado do celular. */
+export function ImportarConversa({ aberto, fechar, abrir, inicial }: { aberto: boolean; fechar: () => void; abrir: (id: string) => void; inicial?: { telefone: string; nome?: string | null } }) {
+  const avisar = useAviso();
+  const qc = useQueryClient();
+  const [f, setF] = useState({ telefone: '', nome: '' });
+  const [modo, setModo] = useState<'servidor' | 'arquivo'>('servidor');
+  const [arquivo, setArquivo] = useState<File | null>(null);
+  useEffect(() => { if (aberto) { setF({ telefone: inicial?.telefone ?? '', nome: inicial?.nome ?? '' }); setArquivo(null); } }, [aberto, inicial?.telefone, inicial?.nome]);
+  const ir = useMutation({
+    mutationFn: async () => {
+      if (modo === 'servidor') return api<{ conversaId: string; encontradas: number; importadas: number }>('/conversas/importar', { body: f });
+      const fd = new FormData();
+      fd.append('arquivo', arquivo!);
+      fd.append('telefone', f.telefone);
+      if (f.nome) fd.append('nome', f.nome);
+      return api<{ conversaId: string; encontradas: number; importadas: number }>('/conversas/importar-arquivo', { body: fd });
+    },
+    onSuccess: (r) => {
+      qc.invalidateQueries({ queryKey: ['conversas'] });
+      qc.invalidateQueries({ queryKey: ['conversa', r.conversaId] });
+      avisar(r.importadas ? `${r.importadas} mensagem(ns) importada(s)${r.encontradas > r.importadas ? ` (${r.encontradas - r.importadas} já estavam aqui)` : ''}.` : r.encontradas ? 'Todas as mensagens já estavam no chat.' : 'Não achei mensagens desse número no servidor. Tente pelo arquivo exportado.', r.encontradas ? 'ok' : 'erro');
+      fechar();
+      abrir(r.conversaId);
+    },
+    onError: (e) => avisar((e as Error).message, 'erro'),
+  });
+  const telOk = f.telefone.replace(/\D/g, '').length >= 10;
+  return (
+    <Modal titulo="Importar conversa do WhatsApp" aberto={aberto} fechar={fechar}>
+      <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); ir.mutate(); }}>
+        <div className="grid grid-cols-2 gap-1 rounded-xl bg-papel p-1 text-[13.5px]">
+          {([['servidor', 'Do WhatsApp conectado'], ['arquivo', 'Do arquivo do celular']] as const).map(([v, t]) => (
+            <button key={v} type="button" className={`rounded-lg px-3 py-1.5 ${modo === v ? 'bg-white font-medium shadow-sm' : 'text-apoio'}`} onClick={() => setModo(v)}>{t}</button>
+          ))}
+        </div>
+        <p className="text-[13px] text-apoio">
+          {modo === 'servidor'
+            ? 'Traz as mensagens desse número que o servidor do WhatsApp já guardou (desde que o número foi conectado), com áudios e fotos.'
+            : 'No celular, abra a conversa › ⋮ (ou o nome do contato no iPhone) › Mais › Exportar conversa. Envie o .txt ou o .zip aqui. Bom para conversas antigas.'}
+        </p>
+        <Campo rotulo="Telefone do contato com DDD">
+          <input className="campo" inputMode="tel" placeholder="(27) 99999-0000" value={f.telefone} onChange={(e) => setF({ ...f, telefone: e.target.value })} required />
+        </Campo>
+        <Campo rotulo="Nome (opcional)">
+          <input className="campo" value={f.nome} maxLength={120} onChange={(e) => setF({ ...f, nome: e.target.value })} />
+        </Campo>
+        {modo === 'arquivo' && (
+          <label className="flex cursor-pointer items-center gap-2 rounded-xl border-2 border-dashed border-linha px-4 py-3 text-[13.5px] hover:border-tinta/30">
+            <Upload size={16} className="text-suave" />
+            <span className="flex-1 truncate">{arquivo ? arquivo.name : 'Escolher o arquivo exportado (.txt ou .zip)'}</span>
+            <input type="file" hidden accept=".txt,.zip,text/plain,application/zip" onChange={(e) => setArquivo(e.target.files?.[0] ?? null)} />
+          </label>
+        )}
+        <p className="text-[12px] text-suave">As mensagens importadas não contam como não lidas e não viram tópicos no Suporte.</p>
+        <div className="flex justify-end gap-2">
+          <button type="button" className="btn-leve" onClick={fechar}>Cancelar</button>
+          <button className="btn-principal" disabled={ir.isPending || !telOk || (modo === 'arquivo' && !arquivo)}>{ir.isPending ? 'Importando…' : 'Importar'}</button>
         </div>
       </form>
     </Modal>

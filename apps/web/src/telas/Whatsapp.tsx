@@ -1,10 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Wifi, WifiOff } from 'lucide-react';
+import { History, LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { BotaoAcao, Selo, useClientes } from '../componentes/base';
-import { Bolha, Compositor, MenuConversa, NovaConversa, rotuloDia } from '../componentes/chat';
+import { Bolha, Compositor, ImportarConversa, MenuConversa, NovaConversa, rotuloDia } from '../componentes/chat';
 import { Avatar, Modal, useAviso, Vazio } from '../componentes/ui';
 import { dataHora, quando, reais, telefone } from '../formato';
 import { opcoes, rotulo } from '../rotulos';
@@ -29,6 +29,7 @@ export function Whatsapp() {
   const [filtro, setFiltro] = useState('');
   const [busca, setBusca] = useState('');
   const [nova, setNova] = useState(false);
+  const [importar, setImportar] = useState(false);
   const [qr, setQr] = useState(false);
   const num = useQuery({ queryKey: ['wa', 'numero'], queryFn: () => api<L>('/wa/numero'), refetchInterval: (q) => (q.state.data?.estado === 'open' ? 60_000 : qr ? 4_000 : 30_000) });
   const params = new URLSearchParams();
@@ -56,6 +57,7 @@ export function Whatsapp() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" />
               <input className="campo pl-9" placeholder="Nome, empresa ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
             </div>
+            <button className="btn-leve h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Importar conversa de um contato" aria-label="Importar conversa" onClick={() => setImportar(true)}><History size={18} /></button>
             <button className="btn-principal h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Nova conversa" aria-label="Nova conversa" onClick={() => setNova(true)}><Plus size={19} /></button>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -99,6 +101,7 @@ export function Whatsapp() {
       {id && <div className="hidden min-h-0 overflow-y-auto border-l border-linha bg-white xl:block"><CardLateral id={id} /></div>}
 
       <NovaConversa aberto={nova} fechar={() => setNova(false)} abrir={(x) => nav(`/whatsapp/${x}`)} />
+      <ImportarConversa aberto={importar} fechar={() => setImportar(false)} abrir={(x) => nav(`/whatsapp/${x}`)} />
       <Modal titulo="WhatsApp da Wide" aberto={qr} fechar={() => setQr(false)}>{num.data && <Conectar n={num.data} />}</Modal>
     </div>
   );
@@ -109,6 +112,7 @@ function ConversaChat({ id, item, conectado, aoExcluir, abrirQr }: { id: string;
   const avisar = useAviso();
   const [citando, setCitando] = useState<Mensagem | null>(null);
   const [renomeando, setRenomeando] = useState<string | null>(null);
+  const [importando, setImportando] = useState(false);
   const area = useRef<HTMLDivElement>(null);
   const noFim = useRef(true);
   const q = useQuery({ queryKey: ['conversa', id], queryFn: () => api<{ conversa: { naoLidas: number; telefone: string; nomeContato: string | null; fixada: boolean }; mensagens: Mensagem[] }>(`/conversas/${id}`), refetchInterval: 4_000 });
@@ -136,7 +140,8 @@ function ConversaChat({ id, item, conectado, aoExcluir, abrirQr }: { id: string;
           ) : <div className="flex items-center gap-1.5 truncate font-display text-[17px] font-medium">{d?.conversa.fixada && <Pin size={14} className="text-suave" />}{nome}</div>}
           <div className="truncate text-[13px] text-apoio">{telefone(d?.conversa.telefone)}{item?.clienteNome ? ` · ${item.clienteNome}` : item?.leadId ? ' · lead' : ''}</div>
         </div>
-        {d && <MenuConversa id={id} nome={nome} telefone={d.conversa.telefone} fixada={d.conversa.fixada} mensagens={d.mensagens} admin aoExcluir={aoExcluir} renomear={() => setRenomeando(nome)} />}
+        {d && <MenuConversa id={id} nome={nome} telefone={d.conversa.telefone} fixada={d.conversa.fixada} mensagens={d.mensagens} admin aoExcluir={aoExcluir} renomear={() => setRenomeando(nome)} importar={() => setImportando(true)} />}
+        {d && <ImportarConversa aberto={importando} fechar={() => setImportando(false)} abrir={() => atualizar()} inicial={{ telefone: d.conversa.telefone.replace(/^55/, ''), nome: d.conversa.nomeContato }} />}
       </header>
       <div ref={area} className="min-h-0 flex-1 overflow-y-auto px-4 py-4 rolagem sm:px-8" onScroll={(e) => { const el = e.currentTarget; noFim.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120; }}>
         <div className="mx-auto flex max-w-3xl flex-col gap-1.5">

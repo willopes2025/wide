@@ -1,3 +1,8 @@
+import { diskStorage } from 'multer';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
+import { rm } from 'node:fs/promises';
+import { importarDeArquivo, importarDoServidor } from '../servicos/wa/importar';
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
@@ -82,6 +87,32 @@ export class ChatController {
     if (ja) return { id: ja.id, nova: false };
     const c = await garantirConversa(tel, b.nome || null, true);
     return { id: c.id, nova: true };
+  }
+
+  /** Traz o histórico desse número que o servidor do WhatsApp já guardou. */
+  @Post('conversas/importar')
+  async importar(@Body() body: unknown) {
+    const b = validar(z.object({ telefone: z.string().min(10), nome: z.string().max(120).optional(), limite: z.number().int().min(10).max(5000).optional() }), body);
+    try {
+      return await importarDoServidor(b.telefone, b.nome || null, b.limite ?? 1000);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    }
+  }
+
+  /** Importa o arquivo "Exportar conversa" do celular (.txt ou .zip). */
+  @Post('conversas/importar-arquivo')
+  @UseInterceptors(FileInterceptor('arquivo', { limits: { fileSize: 2 * 1024 * 1024 * 1024 }, storage: diskStorage({ destination: tmpdir(), filename: (_r, _f, cb) => cb(null, `hub-imp-${randomUUID()}`) }) }))
+  async importarArquivo(@UploadedFile() arquivo: { path: string; originalname: string } | undefined, @Body() body: { telefone?: string; nome?: string }) {
+    if (!arquivo) throw new BadRequestException('Escolha o arquivo exportado do WhatsApp.');
+    try {
+      if (!body?.telefone || so(body.telefone).length < 10) throw new Error('Informe o telefone do contato.');
+      return await importarDeArquivo(arquivo.path, Buffer.from(arquivo.originalname, 'latin1').toString('utf8'), body.telefone, body.nome || null);
+    } catch (e) {
+      throw new BadRequestException((e as Error).message);
+    } finally {
+      await rm(arquivo.path, { force: true }).catch(() => undefined);
+    }
   }
 
   @Post('conversas/:id/lida')
