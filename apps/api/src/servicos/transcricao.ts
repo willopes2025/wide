@@ -6,7 +6,7 @@ import { q, q1 } from '../db/conexao';
 import { ConfigTranscricao, lerConfig } from './config';
 
 /**
- * Transcrição de áudios (qualquer formato: ogg/opus do WhatsApp, mp3, m4a, amr, wav, vídeo…).
+ * Transcrição de áudios e vídeos (ogg/opus do WhatsApp, mp3, m4a, amr, wav, mp4, mov, mkv, webm…): do vídeo só o som é usado.
  * O ffmpeg converte para mp3 mono leve; a OpenAI (gpt-4o-mini-transcribe) ou o ElevenLabs (Scribe) escreve o texto.
  * O áudio é apagado depois; fica só o texto.
  */
@@ -18,7 +18,11 @@ function rodar(cmd: string, args: string[]): Promise<string> {
     let err = '';
     p.stderr.on('data', (d) => (err += d));
     p.on('error', falha);
-    p.on('close', (c) => (c === 0 ? ok(err) : falha(new ErroTranscricao(`Não consegui ler o arquivo de áudio (${err.split('\n').filter(Boolean).slice(-1)[0] ?? c}).`))));
+    p.on('close', (c) => {
+      if (c === 0) return ok(err);
+      if (/does not contain any stream|matches no streams|Output file is empty/i.test(err)) return falha(new ErroTranscricao('Este arquivo não tem som (vídeo sem faixa de áudio).'));
+      falha(new ErroTranscricao(`Não consegui ler o arquivo (${err.split('\n').filter(Boolean).slice(-1)[0] ?? c}).`));
+    });
   });
 }
 
@@ -80,15 +84,16 @@ async function elevenlabs(cfg: ConfigTranscricao, mp3: Buffer) {
 }
 
 /** Transcreve o conteúdo de um arquivo. Devolve texto e duração (segundos). */
-export async function transcreverArquivo(conteudo: Buffer, nome: string) {
+export async function transcreverArquivo(origem: Buffer | string, nome: string) {
   const cfg = await lerConfig<ConfigTranscricao>('transcricao');
   if (!cfg.chave && process.env.OPENAI_API_KEY) Object.assign(cfg, { provedor: 'openai', chave: process.env.OPENAI_API_KEY });
   if (!cfg.chave) throw new ErroTranscricao('Falta a chave de transcrição: cole a da OpenAI ou do ElevenLabs em Configurações › Transcrição.');
   const pasta = await mkdtemp(join(tmpdir(), 'transc-'));
   try {
     const ext = (nome.split('.').pop() ?? 'bin').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 6) || 'bin';
-    const orig = join(pasta, `orig.${ext}`);
-    await writeFile(orig, conteudo);
+    let orig = join(pasta, `orig.${ext}`);
+    if (typeof origem === 'string') orig = origem; // já está em disco (vídeos grandes)
+    else await writeFile(orig, origem);
     const segundos = await duracao(orig);
     // mp3 mono 16 kHz 32 kbps ≈ 14 MB por hora. Na OpenAI (limite 25 MB) parte em pedaços de 20 min.
     const provedor = cfg.provedor === 'elevenlabs' ? 'elevenlabs' : 'openai';
@@ -108,10 +113,10 @@ export async function transcreverArquivo(conteudo: Buffer, nome: string) {
 }
 
 // ---------------------------------------------------------------- fila (um por vez, em segundo plano)
-const arquivos = new Map<string, { conteudo: Buffer; nome: string }>();
+const arquivos = new Map<string, { conteudo: Buffer | string; nome: string }>();
 let rodando = false;
 
-export async function enfileirar(lista: { conteudo: Buffer; nome: string }[], dados: { cliente_id?: string | null }) {
+export async function enfileirar(lista: { conteudo: Buffer | string; nome: string }[], dados: { cliente_id?: string | null }) {
   const ids: string[] = [];
   for (const a of lista) {
     const r = await q1<{ id: string }>('insert into transcricoes (arquivo, titulo, cliente_id) values ($1,$2,$3) returning id', [a.nome, a.nome.replace(/\.[^.]+$/, ''), dados.cliente_id ?? null]);
@@ -138,6 +143,7 @@ async function processar() {
         const msg = e instanceof ErroTranscricao ? e.message : `Não deu para transcrever (${(e as Error).message}).`;
         await q(`update transcricoes set status='falhou', erro=$2 where id=$1`, [prox, msg.slice(0, 400)]);
       }
+      if (typeof a.conteudo === 'string') await rm(a.conteudo, { force: true }).catch(() => undefined);
       arquivos.delete(prox);
     }
   } finally {

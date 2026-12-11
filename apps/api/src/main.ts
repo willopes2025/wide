@@ -23,7 +23,10 @@ async function main() {
     app.enableCors();
   }
   const porta = Number(process.env.PORT ?? 3000);
-  await app.listen(porta);
+  const servidor = await app.listen(porta);
+  // Envio de vídeos grandes pode passar de 5 min: sem limite de tempo por requisição.
+  servidor.requestTimeout = 0;
+  servidor.timeout = 0;
   console.log(`Hub Wide no ar em :${porta}`);
   iniciarAgendador();
   void limparPresas().catch(() => undefined);

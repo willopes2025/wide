@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, FileAudio, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
+import { Check, Copy, Download, FileAudio, FileVideo, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -16,6 +16,7 @@ const SIT: Record<string, { t: string; c: string }> = {
   feita: { t: 'Pronta', c: 'bg-ok-claro text-ok' },
   falhou: { t: 'Falhou', c: 'bg-wide-claro text-wide-escuro' },
 };
+const VIDEO = /\.(mp4|m4v|mov|mkv|avi|wmv|webm|mpe?g|ts|3gp)$/i;
 const tempo = (s?: number | null) => (s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '');
 
 export function Transcricoes() {
@@ -45,7 +46,7 @@ export function Transcricoes() {
     setEnviando(true);
     try {
       await api('/transcricoes', { body: fd });
-      avisar(`${arr.length} áudio(s) na fila. O texto aparece aqui quando terminar.`);
+      avisar(`${arr.length} arquivo(s) na fila. O texto aparece aqui quando terminar.`);
       qc.invalidateQueries({ queryKey: ['transcricoes'] });
     } catch (e) {
       avisar((e as Error).message, 'erro');
@@ -59,7 +60,7 @@ export function Transcricoes() {
 
   return (
     <div>
-      <Cabecalho titulo="Transcrever áudios" sub="Envie áudios baixados de outro sistema (WhatsApp, ligações, reuniões, vídeos). O texto fica guardado aqui; o áudio não." />
+      <Cabecalho titulo="Transcrever áudios e vídeos" sub="Envie áudios ou vídeos baixados de outro sistema (WhatsApp, ligações, reuniões, Reels, gravações). Do vídeo só o som é usado. O texto fica guardado aqui; o arquivo não." />
       {semChave && (
         <div className="mb-4 rounded-bloco bg-alerta-claro px-4 py-3 text-[13.5px] text-alerta">
           Falta a chave de transcrição. Cole a da OpenAI ou do ElevenLabs em <Link className="font-semibold underline" to="/configuracoes">Configurações › Transcrição</Link>.
@@ -73,15 +74,15 @@ export function Transcricoes() {
         className={`grid place-items-center rounded-bloco border-2 border-dashed p-8 text-center transition ${arrastando ? 'border-wide bg-wide-claro' : 'border-linha bg-white'}`}
       >
         {enviando ? <Loader2 className="animate-spin text-wide" size={30} /> : <Upload className="text-suave" size={30} />}
-        <p className="mt-2 text-[15px] font-semibold">{enviando ? 'Enviando…' : 'Arraste os áudios aqui'}</p>
-        <p className="text-[13px] text-apoio">ou escolha no computador. Vários de uma vez. OGG/OPUS do WhatsApp, MP3, M4A, WAV, AMR, MP4… até 300 MB cada.</p>
+        <p className="mt-2 text-[15px] font-semibold">{enviando ? 'Enviando… (vídeo grande pode levar alguns minutos)' : 'Arraste os áudios ou vídeos aqui'}</p>
+        <p className="text-[13px] text-apoio">ou escolha no computador. Vários de uma vez. Áudio: OGG/OPUS do WhatsApp, MP3, M4A, WAV, AMR. Vídeo: MP4, MOV (iPhone), MKV, WEBM, AVI. Até 4 GB cada.</p>
         <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
           <select className="rounded-lg border border-linha bg-white px-2 py-2 text-[13px]" value={cliente} onChange={(e) => setCliente(e.target.value)}>
             <option value="">Sem cliente</option>
             {(clientes.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
           </select>
-          <button className="btn-principal" disabled={enviando} onClick={() => input.current?.click()}><FileAudio size={15} /> Escolher áudios</button>
-          <input ref={input} type="file" multiple hidden accept="audio/*,video/*,.opus,.ogg,.oga,.amr,.m4a,.aac,.wav,.mp3,.webm,.3gp" onChange={(e) => e.target.files && enviar(e.target.files)} />
+          <button className="btn-principal" disabled={enviando} onClick={() => input.current?.click()}><FileAudio size={15} /> Escolher arquivos</button>
+          <input ref={input} type="file" multiple hidden accept="audio/*,video/*,.opus,.ogg,.oga,.amr,.m4a,.aac,.wav,.mp3,.flac,.wma,.webm,.3gp,.mp4,.m4v,.mov,.mkv,.avi,.wmv,.mpeg,.mpg,.ts" onChange={(e) => e.target.files && enviar(e.target.files)} />
         </div>
       </div>
 
@@ -99,7 +100,7 @@ export function Transcricoes() {
           <div className="bloco divide-y divide-linha">
             {itens.map((t) => (
               <button key={t.id} onClick={() => t.status === 'feita' && setAberta(t.id)} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel/60">
-                <FileAudio size={18} className="mt-0.5 shrink-0 text-suave" />
+                {VIDEO.test(t.arquivo) ? <FileVideo size={18} className="mt-0.5 shrink-0 text-suave" /> : <FileAudio size={18} className="mt-0.5 shrink-0 text-suave" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14px] font-medium">{t.titulo || t.arquivo}</span>

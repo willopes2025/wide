@@ -19,7 +19,7 @@ const MENU = [
   { para: '/financeiro', rotulo: 'Financeiro', icone: Wallet, contador: 'atrasadas' as const },
   { para: '/produtos', rotulo: 'Produtos SaaS', icone: Package },
   { para: '/tarefas', rotulo: 'Tarefas', icone: CheckSquare, contador: 'tarefas' as const },
-  { para: '/transcricoes', rotulo: 'Transcrever áudios', icone: AudioLines },
+  { para: '/transcricoes', rotulo: 'Transcrever áudio/vídeo', icone: AudioLines },
   { para: '/cofre', rotulo: 'Cofre de acessos', icone: KeyRound },
   { para: '/configuracoes', rotulo: 'Configurações', icone: Settings },
 ];

@@ -78,7 +78,7 @@ const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destin
     campos: [{ k: 'token', r: 'Token', largo: true }],
   },
   transcricao: {
-    texto: 'Chave para transcrever áudios (menu Transcrever áudios). OpenAI: rápida e barata (gpt-4o-mini-transcribe). ElevenLabs (Scribe): separa quem está falando, bom para ligações e reuniões.',
+    texto: 'Chave para transcrever áudios e vídeos (menu Transcrever áudio/vídeo). OpenAI: rápida e barata (gpt-4o-mini-transcribe). ElevenLabs (Scribe): separa quem está falando, bom para ligações e reuniões.',
     campos: [
       { k: 'provedor', r: 'Serviço', tipo: 'opcoes', opcoes: [{ v: 'openai', t: 'OpenAI' }, { v: 'elevenlabs', t: 'ElevenLabs' }] },
       { k: 'chave', r: 'Chave de API', largo: true },

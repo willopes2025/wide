@@ -1,13 +1,16 @@
 import { BadRequestException, Body, Controller, Delete, Get, Param, Patch, Post, UploadedFiles, UseInterceptors } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { tmpdir } from 'node:os';
+import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { q, q1 } from '../db/conexao';
 import { enfileirar } from '../servicos/transcricao';
 import { existe, validar } from './comum';
 
-type Arq = { buffer: Buffer; originalname: string };
+type Arq = { path: string; originalname: string };
 
-/** Transcrever áudios baixados de outros sistemas (WhatsApp, ligações, reuniões…). */
+/** Transcrever áudios e vídeos baixados de outros sistemas (WhatsApp, ligações, reuniões…). */
 @Controller('transcricoes')
 export class TranscricoesController {
   @Get()
@@ -23,11 +26,12 @@ export class TranscricoesController {
   }
 
   @Post()
-  @UseInterceptors(FilesInterceptor('arquivos', 30, { limits: { fileSize: 300 * 1024 * 1024 } }))
+  // Vídeos podem ser grandes: vão direto para o disco (até 4 GB cada) e são apagados depois de transcritos.
+  @UseInterceptors(FilesInterceptor('arquivos', 30, { limits: { fileSize: 4 * 1024 * 1024 * 1024 }, storage: diskStorage({ destination: tmpdir(), filename: (_r, _f, cb) => cb(null, `hub-up-${randomUUID()}`) }) }))
   async enviar(@UploadedFiles() arquivos: Arq[], @Body() body: { cliente_id?: string }) {
     if (!arquivos?.length) throw new BadRequestException('Escolha pelo menos um arquivo de áudio.');
     const nome = (f: Arq) => Buffer.from(f.originalname, 'latin1').toString('utf8');
-    const ids = await enfileirar(arquivos.map((f) => ({ conteudo: f.buffer, nome: nome(f) })), { cliente_id: body?.cliente_id || null });
+    const ids = await enfileirar(arquivos.map((f) => ({ conteudo: f.path, nome: nome(f) })), { cliente_id: body?.cliente_id || null });
     return { ids };
   }
 
