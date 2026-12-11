@@ -73,6 +73,22 @@ async function gravar(convId: string, ms: (MensagemEntrada & { quando: Date })[]
   return novas;
 }
 
+/** Procura na lista de conversas do servidor o id "@lid" que corresponde ao número. */
+async function acharLid(cr: { url: string; instancia: string; chave: string }, numeros: string[]) {
+  const r = await fetch(`${cr.url}/chat/findChats/${encodeURIComponent(cr.instancia)}`, {
+    method: 'POST', headers: { apikey: cr.chave, 'content-type': 'application/json' }, body: '{}', signal: AbortSignal.timeout(90_000),
+  });
+  if (!r.ok) return null;
+  const lista = (await r.json()) as Record<string, any>[]; // eslint-disable-line @typescript-eslint/no-explicit-any
+  const alvo = new Set(numeros.map((n) => `${n}@s.whatsapp.net`));
+  for (const c of Array.isArray(lista) ? lista : []) {
+    const k = c?.lastMessage?.key ?? {};
+    const alts = [k.remoteJidAlt, k.senderPn, c.remoteJidAlt, c.lastMessage?.senderPn].filter(Boolean);
+    if (String(c.remoteJid ?? '').endsWith('@lid') && alts.some((a: string) => alvo.has(a))) return String(c.remoteJid);
+  }
+  return null;
+}
+
 /** Busca no servidor do WhatsApp as mensagens guardadas desse número. */
 export async function importarDoServidor(telefone: string, nome: string | null, limite = 1000) {
   const cr = await credenciais();
@@ -80,6 +96,11 @@ export async function importarDoServidor(telefone: string, nome: string | null, 
   // Onde procurar: o id da conversa visto nas mensagens (pode ser "@lid") e o número com e sem o 9.
   const vistos = await q(`select distinct midia_ref::jsonb->'key'->>'remoteJid' as jid from wa_mensagens where conversa_id=$1 and midia_ref like '{%'`, [conv.id]).catch(() => []);
   const jids = [...new Set([conv.jid, ...vistos.map((v) => v.jid), ...variacoes(conv.telefone).map((t) => `${t}@s.whatsapp.net`)].filter(Boolean) as string[])];
+  // Contato que ainda não falou pelo Hub: descobre o id "@lid" na lista de conversas do servidor.
+  if (!jids.some((j) => j.endsWith('@lid'))) {
+    const lid = await acharLid(cr, variacoes(conv.telefone)).catch(() => null);
+    if (lid) { jids.unshift(lid); await q('update wa_conversas set jid=$2 where id=$1 and jid is null', [conv.id, lid]); }
+  }
   const registros: Record<string, any>[] = []; // eslint-disable-line @typescript-eslint/no-explicit-any
   const busca: Record<string, number> = {};
   for (const jid of jids) {
