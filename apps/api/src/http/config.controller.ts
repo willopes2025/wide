@@ -9,7 +9,7 @@ import { chamarPostagens } from '../servicos/postagens';
 import { iaJson } from '../servicos/ia';
 import { validar } from './comum';
 
-const CHAVES = ['empresa', ...Object.keys(SEGREDOS)];
+const CHAVES = ['empresa', 'triagem', ...Object.keys(SEGREDOS)];
 
 @Controller('config')
 export class ConfigController {

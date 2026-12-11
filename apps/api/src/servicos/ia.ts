@@ -1,9 +1,41 @@
-import { ConfigAnthropic, lerConfig } from './config';
+import { ConfigAnthropic, ConfigTranscricao, lerConfig } from './config';
 
-/** Uma chamada simples ao Claude que devolve JSON. Sem chave configurada, devolve null. */
+/** Chave da OpenAI disponível no Hub (a mesma da transcrição), se houver. */
+async function chaveOpenai() {
+  const t = await lerConfig<ConfigTranscricao>('transcricao');
+  if (t.chave && t.provedor !== 'elevenlabs') return t.chave;
+  return process.env.OPENAI_API_KEY || null;
+}
+
+/** Reserva: OpenAI (gpt-4o-mini) em modo JSON. */
+async function openaiJson<T>(chave: string, sistema: string, texto: string, maxTokens: number): Promise<T | null> {
+  try {
+    const r = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${chave}` },
+      body: JSON.stringify({
+        model: 'gpt-4o-mini',
+        max_tokens: maxTokens,
+        response_format: { type: 'json_object' },
+        messages: [{ role: 'system', content: sistema + '\nResponda só com JSON válido.' }, { role: 'user', content: texto }],
+      }),
+      signal: AbortSignal.timeout(60_000),
+    });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return JSON.parse(j.choices?.[0]?.message?.content ?? 'null') as T;
+  } catch {
+    return null;
+  }
+}
+
+/** Uma chamada simples à IA que devolve JSON: Claude se houver chave; senão OpenAI; sem nenhuma, null. */
 export async function iaJson<T>(sistema: string, texto: string, maxTokens = 600): Promise<T | null> {
   const c = await lerConfig<ConfigAnthropic>('anthropic');
-  if (!c.chave) return null;
+  if (!c.chave) {
+    const k = await chaveOpenai();
+    return k ? openaiJson<T>(k, sistema, texto, maxTokens) : null;
+  }
   try {
     const r = await fetch('https://api.anthropic.com/v1/messages', {
       method: 'POST',

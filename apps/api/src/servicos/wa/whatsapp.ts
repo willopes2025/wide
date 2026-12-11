@@ -1,4 +1,5 @@
 import { q, q1, registrar } from '../../db/conexao';
+import { agendarTriagem } from '../triagem';
 import { urlPublica } from '../config';
 import { avisarWide } from '../notificar';
 import { abrirConexao, conexaoEvolution, ErroCanal, Lido, lerEvolution, lerZApi, MensagemSaida } from './canais';
@@ -193,6 +194,7 @@ export async function receber(lido: Lido) {
       [conv.id, m.quando, previa.slice(0, 140), m.minha],
     );
     if (!m.minha && conv.lead_id) await q('update leads set atualizado_em=now() where id=$1', [conv.lead_id]);
+    if (!m.minha) agendarTriagem(conv.id);
   }
   for (const s of lido.status) await q('update wa_mensagens set status=$2, erro=$3 where id_externo=$1', [s.idExterno, s.status, s.erro ?? null]);
   for (const r of lido.reacoes) await q(`update wa_mensagens set reacoes = (select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements(reacoes) x where (x->>'minha')::boolean <> $3) || case when $2='' then '[]'::jsonb else jsonb_build_array(jsonb_build_object('emoji',$2::text,'minha',$3::boolean)) end where id_externo=$1`, [r.idExterno, r.emoji, r.minha]);

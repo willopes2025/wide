@@ -4,6 +4,7 @@ import { atualizarAtrasadas, gerarRecorrencias, sincronizarAsaas } from './finan
 import { nomeMes } from './clientes';
 import { conferirTodos } from './monitor';
 import { lerTodas } from './implantacao';
+import { triarPendentes } from './triagem';
 import { atualizarDesempenho, sincronizarPublicados, socialDisponivel } from './social';
 import { q1 } from '../db/conexao';
 
@@ -27,6 +28,7 @@ export async function rodar(completo: boolean) {
   await atualizarAtrasadas();
   await conferirTodos().catch((e) => console.error('monitor', e));
   await lerTodas().catch((e) => console.error('implantacao', e));
+  await triarPendentes().catch((e) => console.error('triagem', e));
   await sincronizarPublicados().catch((e) => console.error('social', e));
   if (!completo) return;
   // Métricas das redes: uma vez por dia (a partir das 7h de Brasília).

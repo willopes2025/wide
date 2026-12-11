@@ -14,7 +14,7 @@ function msg(m: Record<string, any>, citadas: Map<string, Record<string, any>>) 
   return {
     id: m.id, direcao: m.nota ? 'nota' : m.minha ? 'saida' : 'entrada', tipo: m.tipo, texto: m.texto,
     status: m.nota ? 'nota' : m.status === 'falhou' ? 'erro' : m.status, erro: m.erro, criadoEm: m.quando, autorId: null, autor: m.autor,
-    idExterno: m.id_externo, midiaUrl: linkMidia(m.midia_caminho), midiaMime: m.midia_mime, midiaNome: m.midia_nome, apagada: m.apagada,
+    idExterno: m.id_externo, midiaUrl: linkMidia(m.midia_caminho), midiaMime: m.midia_mime, midiaNome: m.midia_nome, apagada: m.apagada, transcricao: m.transcricao ?? null,
     reacoes: (m.reacoes ?? []).map((r: { emoji: string; minha: boolean }) => ({ de: r.minha ? 'equipe' : 'contato', emoji: r.emoji })),
     citada: c ? { id: c.id, direcao: c.minha ? 'saida' : 'entrada', tipo: c.tipo, texto: c.texto } : null,
   };

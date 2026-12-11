@@ -7,6 +7,7 @@ import { desconectar } from '../servicos/wa/evolution';
 import { caminhoMidia, linkMidia, linkValido, LIMITE_MIDIA, tipoPorMime } from '../servicos/wa/midia';
 import { conectar, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
 import { abrirChamado } from './suporte.controller';
+import { analisarConversa } from '../servicos/triagem';
 import { existe, Publico, Sess, Sessao, validar } from './comum';
 
 const erro = (e: unknown) => {
@@ -75,7 +76,8 @@ export class WhatsappController {
          cl.nome as cliente_nome, cl.cor as cliente_cor, ct.nome as contato_nome
        from wa_conversas c left join leads l on l.id=c.lead_id left join clientes cl on cl.id=c.cliente_id left join contatos ct on ct.id=c.contato_id where c.id=$1`, [id]), 'Conversa não encontrada.');
     const msgs = await q('select * from wa_mensagens where conversa_id=$1 order by quando desc limit 300', [id]);
-    const chamados = c.cliente_id ? await q(`select id, numero, titulo, status from chamados where cliente_id=$1 and status in ('aberto','andamento','aguardando_cliente') order by criado_em desc`, [c.cliente_id]) : [];
+    const chamados = await q(`select id, numero, titulo, status, prioridade, criado_pela_ia from chamados where status in ('aberto','andamento','aguardando_cliente')
+      and (wa_conversa_id=$1 or ($2::uuid is not null and cliente_id=$2)) order by criado_em desc`, [c.id, c.cliente_id]);
     await q('update wa_conversas set nao_lidas=0 where id=$1', [id]);
     return { ...c, chamados, mensagens: msgs.reverse().map((m) => ({ ...m, url: linkMidia(m.midia_caminho) })) };
   }
@@ -119,6 +121,22 @@ export class WhatsappController {
     const l = await q1(`insert into leads (nome, telefone, origem, etapa) values ($1,$2,'whatsapp','novo') returning id`, [c.nome || `+${c.telefone}`, c.telefone]);
     await q('update wa_conversas set lead_id=$2 where id=$1', [id, l.id]);
     return { lead_id: l.id };
+  }
+
+  /** Liga/desliga a leitura da IA nesta conversa (ex.: conversa pessoal). */
+  @Post('conversas/:id/ia')
+  async ia(@Param('id') id: string, @Body() body: unknown) {
+    const b = validar(z.object({ ignorar: z.boolean() }), body);
+    await q('update wa_conversas set ia_ignorar=$2, ia_pessoal=false where id=$1', [id, b.ignorar]);
+    return { ok: true };
+  }
+
+  /** Pede para a IA ler a conversa agora. */
+  @Post('conversas/:id/triar')
+  async triar(@Param('id') id: string) {
+    await q('update wa_conversas set ia_pessoal=false where id=$1', [id]);
+    await analisarConversa(id);
+    return { ok: true };
   }
 
   @Post('conversas/:id/chamado')

@@ -70,7 +70,12 @@ function Midia({ m, saida }: { m: Mensagem; saida: boolean }) {
         <img src={m.midiaUrl} alt={m.texto ?? 'Foto'} className="max-h-[320px] w-full min-w-[180px] object-cover" loading="lazy" />
       </a>
     );
-  if (m.tipo === 'audio') return <audio controls preload="none" src={m.midiaUrl} className="my-1 h-10 w-[260px] max-w-full" />;
+  if (m.tipo === 'audio') return (
+    <div>
+      <audio controls preload="none" src={m.midiaUrl} className="my-1 h-10 w-[260px] max-w-full" />
+      {m.transcricao && <div className="max-w-[260px] text-[12.5px] italic opacity-80">“{m.transcricao}”</div>}
+    </div>
+  );
   if (m.tipo === 'video') return <video controls preload="metadata" src={m.midiaUrl} className="-mx-1.5 mb-1 max-h-[320px] w-[calc(100%+12px)] rounded-xl bg-black" />;
   return (
     <a href={m.midiaUrl} target="_blank" rel="noreferrer" download={m.midiaNome ?? undefined} className={`mb-1 flex items-center gap-2.5 rounded-xl px-3 py-2.5 ${saida ? 'bg-white/10 hover:bg-white/15' : 'bg-papel hover:bg-linha/60'}`}>

@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Lock, Plus } from 'lucide-react';
+import { ArrowLeft, Lock, MessageCircle, Plus, Sparkles } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { api } from '../api';
@@ -10,6 +10,23 @@ import { opcoes } from '../rotulos';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type L = Record<string, any>;
+
+/** Liga/desliga a IA que lê o WhatsApp e cria tópicos. */
+function IaWhatsapp() {
+  const qc = useQueryClient();
+  const cfg = useQuery({ queryKey: ['config'], queryFn: () => api<L>('/config') });
+  const ligada = !cfg.data?.triagem?.desligada;
+  const semIa = cfg.data && !cfg.data.anthropic?.chave && !(cfg.data.transcricao?.chave && cfg.data.transcricao?.provedor !== 'elevenlabs');
+  return (
+    <button
+      title={semIa ? 'Falta uma chave de IA (Configurações › IA ou Transcrição com OpenAI)' : 'A IA lê as mensagens que chegam no WhatsApp e cria tópicos aqui'}
+      className={`flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[13px] ${semIa ? 'border-alerta/40 bg-alerta-claro text-alerta' : ligada ? 'border-ok/30 bg-ok-claro text-ok' : 'border-linha bg-white text-apoio'}`}
+      onClick={async () => { await api('/config/triagem', { body: { desligada: ligada } }); qc.invalidateQueries({ queryKey: ['config'] }); }}
+    >
+      <Sparkles size={14} /> {semIa ? 'IA sem chave' : ligada ? 'IA lendo o WhatsApp' : 'IA desligada'}
+    </button>
+  );
+}
 
 export function Suporte() {
   const { id } = useParams();
@@ -25,7 +42,7 @@ function Lista() {
   const q = useQuery({ queryKey: ['r', 'chamados', filtro], queryFn: () => api<L[]>(`/r/chamados${filtro ? `?status=${filtro}` : ''}`), refetchInterval: 30_000 });
   return (
     <div>
-      <Cabecalho titulo="Suporte" sub="Chamados que chegam pelo portal, WhatsApp, e-mail ou que você abre. A IA classifica a prioridade e o prazo de resposta é controlado." acoes={<button className="btn-principal" onClick={() => setNovo({})}><Plus size={16} /> Abrir chamado</button>} />
+      <Cabecalho titulo="Suporte" sub="Tópicos que chegam pelo WhatsApp (a IA lê as conversas e cria sozinha), portal, e-mail ou que você abre. A IA classifica a prioridade e o prazo de resposta é controlado." acoes={<><IaWhatsapp /><button className="btn-principal" onClick={() => setNovo({})}><Plus size={16} /> Abrir chamado</button></>} />
       <div className="mb-3 flex flex-wrap gap-2">
         {[['aberto,andamento,aguardando_cliente', 'Em aberto'], ['aberto', 'Sem resposta'], ['resolvido,fechado', 'Resolvidos'], ['', 'Todos']].map(([v, t]) => (
           <button key={t} className={`rounded-full border px-3.5 py-1.5 text-[13.5px] ${filtro === v ? 'border-tinta bg-tinta text-white' : 'border-linha bg-white'}`} onClick={() => setFiltro(v)}>{t}</button>
@@ -38,7 +55,7 @@ function Lista() {
             <button key={c.id} onClick={() => nav(`/suporte/${c.id}`)} className="flex w-full flex-wrap items-center gap-3 px-4 py-3 text-left hover:bg-papel">
               <span className="valor w-10 text-[13px] text-suave">#{c.numero}</span>
               <div className="min-w-[220px] flex-1">
-                <div className="font-medium">{c.titulo}</div>
+                <div className="flex items-center gap-1.5 font-medium">{c.titulo}{c.criado_pela_ia && <span title="Criado pela IA a partir do WhatsApp" className="inline-flex items-center gap-0.5 rounded-full bg-papel px-1.5 py-0.5 text-[11px] font-medium text-apoio"><Sparkles size={11} /> IA</span>}</div>
                 <div className="flex items-center gap-2 text-[12.5px] text-apoio"><EtiquetaCliente nome={c.cliente_nome ?? 'sem cliente'} cor={c.cliente_cor} /> · {c.solicitante ?? ''} · {quando(c.criado_em)}</div>
               </div>
               <Selo grupo="categoria" v={c.categoria} pequeno />
@@ -144,6 +161,7 @@ function Chamado({ id }: { id: string }) {
               <div>Responder até: {dataHora(c.prazo_resposta)}</div>
               <div>1ª resposta: {c.primeira_resposta_em ? dataHora(c.primeira_resposta_em) : '—'}</div>
               {c.solicitante && <div>Quem pediu: {c.solicitante} {c.contato}</div>}
+              {c.wa_conversa_id && <Link to={`/whatsapp/${c.wa_conversa_id}`} className="mt-1 inline-flex items-center gap-1 font-medium text-tinta hover:underline"><MessageCircle size={13} /> Ver a conversa no WhatsApp</Link>}
               <div>Tempo gasto: {horas(c.horas.reduce((a: number, h: L) => a + h.minutos, 0))}</div>
             </div>
           </div>

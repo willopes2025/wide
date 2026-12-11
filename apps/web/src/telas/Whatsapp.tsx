@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { LifeBuoy, Pin, Plus, QrCode, Search, UserPlus, Wifi, WifiOff } from 'lucide-react';
+import { LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
 import { BotaoAcao, Selo, useClientes } from '../componentes/base';
 import { Bolha, Compositor, MenuConversa, NovaConversa, rotuloDia } from '../componentes/chat';
 import { Avatar, Modal, useAviso, Vazio } from '../componentes/ui';
-import { quando, reais, telefone } from '../formato';
+import { dataHora, quando, reais, telefone } from '../formato';
 import { opcoes, rotulo } from '../rotulos';
 import type { ConversaItem, Mensagem } from '../tiposChat';
 
@@ -231,9 +231,6 @@ function Lateral({ c }: { c: L }) {
           <div className="rotulo">Cliente</div>
           <Link to={`/clientes/${c.cliente_id}`} className="font-semibold hover:underline" style={{ color: c.cliente_cor }}>{c.cliente_nome}</Link>
           {c.contato_nome && <div className="text-apoio">{c.contato_nome}</div>}
-          <div className="mt-3 rotulo">Chamados abertos</div>
-          {c.chamados.length ? c.chamados.map((h: L) => <Link key={h.id} to={`/suporte/${h.id}`} className="flex items-center gap-2 py-0.5 hover:underline"><span className="text-suave">#{h.numero}</span><span className="flex-1 truncate">{h.titulo}</span><Selo grupo="chamado" v={h.status} pequeno /></Link>) : <div className="text-[13px] text-suave">Nenhum.</div>}
-          <BotaoAcao rotulo="Abrir chamado com esta conversa" classe="btn-leve mt-2 w-full" icone={<LifeBuoy size={14} />} caminho={`/wa/conversas/${c.id}/chamado`} aoTerminar={(r) => nav(`/suporte/${r.id}`)} ok="Chamado aberto." />
         </div>
       ) : c.lead_id ? (
         <div className="space-y-3">
@@ -255,6 +252,19 @@ function Lateral({ c }: { c: L }) {
           <BotaoAcao rotulo="Criar lead" classe="btn-leve w-full" icone={<UserPlus size={14} />} caminho={`/wa/conversas/${c.id}/lead`} ok="Lead criado." />
         </div>
       )}
+      <div className="border-t border-linha pt-3">
+        <div className="rotulo">Tópicos no Suporte</div>
+        {c.chamados.length ? c.chamados.map((h: L) => <Link key={h.id} to={`/suporte/${h.id}`} className="flex items-center gap-2 py-0.5 hover:underline"><span className="text-suave">#{h.numero}</span><span className="flex-1 truncate">{h.titulo}</span>{h.criado_pela_ia && <Sparkles size={12} className="text-suave" />}<Selo grupo="chamado" v={h.status} pequeno /></Link>) : <div className="text-[13px] text-suave">Nenhum aberto.</div>}
+        <div className="mt-2 rounded-lg bg-papel p-2.5 text-[12.5px] text-apoio">
+          {c.ia_ignorar ? 'A IA não lê esta conversa.' : c.ia_pessoal ? 'A IA achou que é conversa pessoal e não cria tópicos aqui.' : 'A IA lê as mensagens que chegam e cria tópicos no Suporte sozinha.'}
+          {c.ia_lido_ate && !c.ia_ignorar && <div className="text-suave">Leu até {dataHora(c.ia_lido_ate)}</div>}
+          <div className="mt-2 flex flex-wrap gap-2">
+            {!c.ia_ignorar && <BotaoAcao rotulo="Ler agora" classe="btn-leve px-2 py-1 text-[12px]" icone={<Sparkles size={12} />} caminho={`/wa/conversas/${c.id}/triar`} aoTerminar={() => qc.invalidateQueries({ queryKey: ['wa'] })} ok="Conversa lida." />}
+            <button className="btn-fantasma px-2 py-1 text-[12px]" onClick={async () => { await api(`/wa/conversas/${c.id}/ia`, { body: { ignorar: !c.ia_ignorar } }); qc.invalidateQueries({ queryKey: ['wa'] }); }}>{c.ia_ignorar ? 'Voltar a ler' : 'Não ler (pessoal)'}</button>
+          </div>
+        </div>
+        <BotaoAcao rotulo="Abrir tópico com esta conversa" classe="btn-leve mt-2 w-full" icone={<LifeBuoy size={14} />} caminho={`/wa/conversas/${c.id}/chamado`} aoTerminar={(r) => nav(`/suporte/${r.id}`)} ok="Tópico aberto." />
+      </div>
       <div className="border-t border-linha pt-3">
         <div className="rotulo">Ligar a um cliente</div>
         <select className="campo py-2" value={c.cliente_id ?? ''} onChange={async (e) => { await api(`/wa/conversas/${c.id}/ligar`, { body: { cliente_id: e.target.value || null } }); qc.invalidateQueries({ queryKey: ['wa'] }); }}>

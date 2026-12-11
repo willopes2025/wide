@@ -4,7 +4,7 @@ import { api } from './api';
 export interface Mensagem {
   id: string; direcao: 'entrada' | 'saida' | 'nota'; tipo: string; texto: string | null; status: string; erro: string | null; criadoEm: string; autorId: string | null; porAgente?: boolean;
   idExterno?: string | null; midiaUrl?: string | null; midiaMime?: string | null; midiaNome?: string | null; apagada?: boolean; importada?: boolean;
-  reacoes?: { de: 'equipe' | 'contato'; emoji: string }[]; citada?: { id: string; direcao: string; tipo: string; texto: string | null } | null; autor?: string | null;
+  reacoes?: { de: 'equipe' | 'contato'; emoji: string }[]; citada?: { id: string; direcao: string; tipo: string; texto: string | null } | null; autor?: string | null; transcricao?: string | null;
 }
 
 export interface ConversaItem {
