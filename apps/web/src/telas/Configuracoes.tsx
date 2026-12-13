@@ -84,6 +84,7 @@ const FORMS: Record<string, { campos: CampoDef[]; texto: string; teste?: 'destin
       { k: 'chave', r: 'Chave de API', largo: true },
       { k: 'modelo', r: 'Modelo', ajuda: 'Vazio = padrão (gpt-4o-mini-transcribe ou scribe_v1)' },
       { k: 'separarFalantes', r: 'Separar quem fala (só ElevenLabs)', tipo: 'bool' },
+      { k: 'proxy', r: 'Proxy para links do YouTube', largo: true, ajuda: 'Opcional. Cole os proxies separados por espaço, no formato do Webshare (ip:porta:usuario:senha) ou http://usuario:senha@ip:porta.' },
     ],
   },
   anthropic: {

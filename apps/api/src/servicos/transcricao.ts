@@ -117,8 +117,34 @@ type Item = { conteudo: Buffer | string; nome: string; link?: string };
 const arquivos = new Map<string, Item>();
 
 /** Baixa só o som de um vídeo do YouTube (ou outro site que o yt-dlp aceite). Devolve o arquivo e o título. */
+/** Proxies de Configurações › Transcrição (um por linha; aceita "host:porta:usuario:senha" do Webshare). */
+async function proxies() {
+  const c = await lerConfig<ConfigTranscricao>('transcricao');
+  return String(c.proxy ?? '').split(/[\s,]+/).map((l) => l.trim()).filter(Boolean).map((l) => {
+    if (/^\w+:\/\//.test(l)) return l;
+    const [h, p, u, s] = l.split(':');
+    return u ? `http://${encodeURIComponent(u)}:${encodeURIComponent(s ?? '')}@${h}:${p}` : `http://${h}:${p}`;
+  });
+}
+
 async function baixarLink(link: string, pasta: string) {
-  const base = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '2000M', '--socket-timeout', '30'];
+  const lista = (await proxies()).sort(() => Math.random() - 0.5);
+  let ultimo: unknown;
+  // Sem proxy: tenta direto. Com proxy: tenta até 3 diferentes.
+  for (const px of lista.length ? lista.slice(0, 3) : [null]) {
+    try {
+      return await baixarLinkCom(link, pasta, px);
+    } catch (e) {
+      ultimo = e;
+      if (!(e instanceof ErroTranscricao) || !/bloqueou|não conectou/.test(e.message)) throw e;
+      for (const f of await readdir(pasta)) await rm(join(pasta, f), { force: true });
+    }
+  }
+  throw lista.length && ultimo instanceof ErroTranscricao ? new ErroTranscricao(`${ultimo.message.replace(/ Tente de novo.*$/, '')} Tentei pelos proxies de Configurações e também foram bloqueados (proxies de data center costumam ser; os residenciais passam).`) : ultimo;
+}
+
+async function baixarLinkCom(link: string, pasta: string, proxy: string | null) {
+  const base = [...(proxy ? ['--proxy', proxy] : []), '--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '2000M', '--socket-timeout', '30'];
   let titulo = link;
   try {
     titulo = (await saida('yt-dlp', [...base, '--skip-download', '--print', 'title', link])).trim().split('\n')[0] || link;
@@ -130,6 +156,7 @@ async function baixarLink(link: string, pasta: string) {
     if (/sign in to confirm|not a bot|429|too many requests/i.test(m)) throw new ErroTranscricao('O YouTube bloqueou o download a partir do servidor (pediu confirmação de "não sou robô"). Tente de novo mais tarde ou baixe o vídeo e envie o arquivo.');
     if (/private|members-only|age|login/i.test(m)) throw new ErroTranscricao('Esse vídeo é privado, só para membros ou com restrição de idade: baixe e envie o arquivo.');
     if (/unsupported url|not a valid url|is not a valid/i.test(m)) throw new ErroTranscricao('Não reconheci esse link de vídeo.');
+    if (proxy && /proxy|tunnel|407|connection refused|timed out|unable to connect/i.test(m)) throw new ErroTranscricao('O proxy não conectou (confira o endereço, usuário e senha).');
     throw new ErroTranscricao(`Não consegui baixar o vídeo (${m.split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 160)}).`);
   }
   const f = (await readdir(pasta)).find((x) => x.startsWith('midia.'));
