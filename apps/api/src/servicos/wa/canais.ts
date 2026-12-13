@@ -74,6 +74,8 @@ export interface Lido {
 export interface Conexao {
   enviar(m: MensagemSaida): Promise<{ idExterno: string }>;
   reagir?(para: string, alvo: AlvoMensagem, emoji: string): Promise<void>;
+  /** Grupos: sem argumento só lê; com true/false liga ou desliga (mantém as outras configurações). */
+  grupos?(ligar?: boolean): Promise<boolean>;
   apagar?(para: string, alvo: AlvoMensagem): Promise<void>;
   baixarMidia(ref: string): Promise<{ conteudo: Buffer; mime: string }>;
 }
@@ -410,11 +412,22 @@ class Evolution implements Conexao {
     }
   }
 
+  async grupos(ligar?: boolean) {
+    const atual = await this.chamar<Record<string, unknown>>(`settings/find/${this.i}`).catch(() => ({}) as Record<string, unknown>);
+    if (ligar === undefined) return !atual.groupsIgnore;
+    const manter = ['rejectCall', 'msgCall', 'alwaysOnline', 'readMessages', 'readStatus', 'syncFullHistory'];
+    const corpo: Record<string, unknown> = { rejectCall: false, msgCall: '', alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true };
+    for (const k of manter) if (atual[k] !== undefined && atual[k] !== null) corpo[k] = atual[k];
+    corpo.groupsIgnore = !ligar;
+    await this.chamar(`settings/set/${this.i}`, { method: 'POST', body: JSON.stringify(corpo) });
+    return ligar;
+  }
+
   /** Pede ao WhatsApp o histórico na próxima vez que o celular conectar. */
   async pedirHistoricoAoConectar() {
     await this.chamar(`settings/set/${this.i}`, {
       method: 'POST',
-      body: JSON.stringify({ rejectCall: false, msgCall: '', groupsIgnore: true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true }),
+      body: JSON.stringify({ rejectCall: false, msgCall: '', groupsIgnore: !(await this.grupos()), alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true }),
     });
   }
 }

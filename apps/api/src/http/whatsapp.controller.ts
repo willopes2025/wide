@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { q, q1, registrar } from '../db/conexao';
 import { desconectar } from '../servicos/wa/evolution';
 import { caminhoMidia, linkMidia, linkValido, LIMITE_MIDIA, tipoPorMime } from '../servicos/wa/midia';
-import { conectar, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
+import { conectar, conexao, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
 import { abrirChamado } from './suporte.controller';
 import { analisarConversa } from '../servicos/triagem';
 import { existe, Publico, Sess, Sessao, validar } from './comum';
@@ -24,6 +24,21 @@ export class WhatsappController {
   @Post('numero/conectar')
   conectar() {
     return conectar().catch(erro);
+  }
+
+  /** Grupos do WhatsApp no chat: lê ou liga/desliga na instância (o resto da configuração fica igual). */
+  @Get('numero/grupos')
+  async gruposEstado() {
+    const cx = await conexao();
+    if (!cx.grupos) return { suportado: false, ligado: false };
+    return { suportado: true, ligado: await cx.grupos().catch(() => false) };
+  }
+
+  @Post('numero/grupos')
+  async gruposLigar(@Body() body: { ligar?: boolean }) {
+    const cx = await conexao();
+    if (!cx.grupos) throw new BadRequestException('Grupos só funcionam com a conexão por QR code (Evolution).');
+    return { suportado: true, ligado: await cx.grupos(body?.ligar !== false).catch(erro) };
   }
 
   @Post('numero/receber-no-hub')

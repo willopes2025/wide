@@ -36,6 +36,20 @@ export function Whatsapp() {
   const params = new URLSearchParams();
   if (filtro) params.set('filtro', filtro);
   if (busca.trim()) params.set('busca', busca.trim());
+  const grupos = useQuery({ queryKey: ['wa', 'grupos'], queryFn: () => api<{ suportado: boolean; ligado: boolean }>('/wa/numero/grupos'), enabled: filtro === 'grupos' });
+  const [mudandoGrupos, setMudandoGrupos] = useState(false);
+  const avisarGrupos = useAviso();
+  const ligarGrupos = async (ligar: boolean) => {
+    setMudandoGrupos(true);
+    try {
+      await api('/wa/numero/grupos', { body: { ligar } });
+      await grupos.refetch();
+    } catch (e) {
+      avisarGrupos((e as Error).message, 'erro');
+    } finally {
+      setMudandoGrupos(false);
+    }
+  };
   const lista = useQuery({ queryKey: ['conversas', params.toString()], queryFn: () => api<ConversaItem[]>(`/conversas?${params}`), refetchInterval: 5_000 });
   const atual = lista.data?.find((c) => c.id === id);
   const conectado = num.data?.estado === 'open';
@@ -69,6 +83,13 @@ export function Whatsapp() {
             ))}
           </div>
         </div>
+        {filtro === 'grupos' && grupos.data?.suportado && (
+          <div className="mx-3 mb-2 flex items-center gap-2 rounded-lg bg-papel px-3 py-2 text-[12.5px] text-apoio">
+            <Users size={15} className="shrink-0" />
+            <span className="flex-1">{grupos.data.ligado ? 'Grupos ligados: as mensagens novas dos seus grupos chegam aqui (não viram lead e a IA do suporte não lê).' : 'Os grupos estão desligados no WhatsApp conectado. Ligue para as mensagens dos seus grupos aparecerem aqui.'}</span>
+            <button className={grupos.data.ligado ? 'text-[12.5px] underline' : 'btn-principal py-1.5 text-[12.5px]'} disabled={mudandoGrupos} onClick={() => ligarGrupos(!grupos.data!.ligado)}>{grupos.data.ligado ? 'Desligar' : 'Ligar grupos'}</button>
+          </div>
+        )}
         <ul className="min-h-0 flex-1 overflow-y-auto rolagem">
           {lista.data?.length === 0 && <Vazio titulo="Nenhuma conversa aqui" texto={conectado ? 'Quando alguém mandar mensagem para o WhatsApp da Wide, aparece nesta lista.' : 'Conecte o WhatsApp da Wide para as conversas chegarem aqui.'} acao={!conectado ? <button className="btn-principal" onClick={() => setQr(true)}>Conectar WhatsApp</button> : undefined} />}
           {lista.data?.map((c) => {

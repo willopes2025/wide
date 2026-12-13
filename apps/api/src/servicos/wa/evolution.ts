@@ -39,7 +39,8 @@ export async function atualizarInstancia(numeroId: string, webhookUrl: string) {
   const inst = nomeInstancia(numeroId);
   if (atualizadas.has(inst)) return;
   await evo(`/webhook/set/${inst}`, { body: { webhook: { enabled: true, url: webhookUrl, byEvents: false, base64: false, events: EVENTOS } } });
-  await evo(`/settings/set/${inst}`, { body: { rejectCall: false, msgCall: '', groupsIgnore: true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true } }).catch(() => undefined);
+  const atual = (await evo(`/settings/find/${inst}`, {}).catch(() => null)) as { groupsIgnore?: boolean } | null;
+  await evo(`/settings/set/${inst}`, { body: { rejectCall: false, msgCall: '', groupsIgnore: atual?.groupsIgnore ?? true, alwaysOnline: false, readMessages: false, readStatus: false, syncFullHistory: true } }).catch(() => undefined);
   atualizadas.add(inst);
 }
 
