@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, FileAudio, FileVideo, Link2, Loader2, Search, Trash2, Upload, X, MonitorPlay as Youtube } from 'lucide-react';
+import { Check, Copy, Download, FileAudio, FileVideo, Link2, Loader2, Search, Sparkles, Trash2, Upload, X, MonitorPlay as Youtube } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -144,25 +144,48 @@ export function Transcricoes() {
   );
 }
 
+type Aba = 'texto' | 'resumo' | 'ata';
+const ABAS: { v: Aba; t: string }[] = [{ v: 'texto', t: 'Transcrição' }, { v: 'resumo', t: 'Resumo' }, { v: 'ata', t: 'Ata' }];
+
 function Detalhe({ id, fechar }: { id: string; fechar: () => void }) {
   const qc = useQueryClient();
   const avisar = useAviso();
   const q = useQuery({ queryKey: ['transcricao', id], queryFn: () => api<L>(`/transcricoes/${id}`) });
   const [titulo, setTitulo] = useState('');
-  const [texto, setTexto] = useState('');
+  const [aba, setAba] = useState<Aba>('texto');
+  const [conteudo, setConteudo] = useState<Record<Aba, string>>({ texto: '', resumo: '', ata: '' });
+  const [instrucao, setInstrucao] = useState('');
+  const [gerando, setGerando] = useState(false);
   const [copiado, setCopiado] = useState(false);
-  useEffect(() => { if (q.data) { setTitulo(q.data.titulo ?? ''); setTexto(q.data.texto ?? ''); } }, [q.data]);
-  const mudou = q.data && (titulo !== (q.data.titulo ?? '') || texto !== (q.data.texto ?? ''));
+  useEffect(() => {
+    if (q.data) { setTitulo(q.data.titulo ?? ''); setConteudo({ texto: q.data.texto ?? '', resumo: q.data.resumo ?? '', ata: q.data.ata ?? '' }); }
+  }, [q.data]);
+  const atual = conteudo[aba];
+  const mudou = q.data && (titulo !== (q.data.titulo ?? '') || ABAS.some((a) => conteudo[a.v] !== (q.data[a.v] ?? '')));
+  const recarregar = () => { qc.invalidateQueries({ queryKey: ['transcricoes'] }); qc.invalidateQueries({ queryKey: ['transcricao', id] }); };
   const salvar = async () => {
-    await api(`/transcricoes/${id}`, { method: 'PATCH', body: { titulo, texto } });
-    qc.invalidateQueries({ queryKey: ['transcricoes'] });
-    qc.invalidateQueries({ queryKey: ['transcricao', id] });
+    await api(`/transcricoes/${id}`, { method: 'PATCH', body: { titulo, texto: conteudo.texto, resumo: conteudo.resumo || null, ata: conteudo.ata || null } });
+    recarregar();
     avisar('Salvo.');
   };
+  const gerar = async () => {
+    if (aba === 'texto') return;
+    setGerando(true);
+    try {
+      const r = await api<{ texto: string }>(`/transcricoes/${id}/gerar`, { body: { tipo: aba, instrucao: instrucao || undefined } });
+      setConteudo((c) => ({ ...c, [aba]: r.texto }));
+      recarregar();
+    } catch (e) {
+      avisar((e as Error).message, 'erro');
+    } finally {
+      setGerando(false);
+    }
+  };
+  const nomeArq = (titulo || 'transcricao').replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'transcricao';
   const baixar = () => {
     const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([texto], { type: 'text/plain;charset=utf-8' }));
-    a.download = `${(titulo || 'transcricao').replace(/[^\p{L}\p{N} _.-]/gu, '').trim() || 'transcricao'}.txt`;
+    a.href = URL.createObjectURL(new Blob([atual], { type: 'text/plain;charset=utf-8' }));
+    a.download = `${aba === 'texto' ? '' : aba === 'ata' ? 'Ata - ' : 'Resumo - '}${nomeArq}.txt`;
     a.click();
   };
   return (
@@ -174,11 +197,29 @@ function Detalhe({ id, fechar }: { id: string; fechar: () => void }) {
         </div>
         {!q.data ? <Carregando /> : (
           <>
-            <div className="px-4 pt-2 text-[12px] text-suave">{q.data.arquivo} · {dataHora(q.data.criado_em)}{q.data.segundos ? ` · ${tempo(q.data.segundos)}` : ''}{q.data.provedor ? ` · ${q.data.provedor === 'elevenlabs' ? 'ElevenLabs' : 'OpenAI'}` : ''}</div>
-            <textarea className="m-4 flex-1 resize-none rounded-xl border border-linha p-3 text-[14.5px] leading-relaxed outline-none focus:border-tinta/40" value={texto} onChange={(e) => setTexto(e.target.value)} />
+            <div className="px-4 pt-2 text-[12px] text-suave">{/^https?:\/\//.test(q.data.arquivo) ? 'YouTube' : q.data.arquivo} · {dataHora(q.data.criado_em)}{q.data.segundos ? ` · ${tempo(q.data.segundos)}` : ''}{q.data.provedor ? ` · ${q.data.provedor === 'elevenlabs' ? 'ElevenLabs' : 'OpenAI'}` : ''}</div>
+            <div className="mx-4 mt-3 grid grid-cols-3 gap-1 rounded-xl bg-papel p-1 text-[13.5px]">
+              {ABAS.map((a) => (
+                <button key={a.v} className={`rounded-lg px-3 py-1.5 ${aba === a.v ? 'bg-white font-medium shadow-sm' : 'text-apoio'}`} onClick={() => setAba(a.v)}>
+                  {a.t}{a.v !== 'texto' && conteudo[a.v] ? ' ✓' : ''}
+                </button>
+              ))}
+            </div>
+            {aba !== 'texto' && !atual ? (
+              <div className="m-4 flex flex-1 flex-col items-center justify-center rounded-xl border-2 border-dashed border-linha p-6 text-center">
+                <Sparkles size={26} className="text-wide" />
+                <p className="mt-2 text-[15px] font-semibold">{aba === 'ata' ? 'Gerar a ata desta conversa' : 'Gerar o resumo desta conversa'}</p>
+                <p className="mt-1 max-w-sm text-[13px] text-apoio">{aba === 'ata' ? 'Pauta, discussão, decisões e encaminhamentos (tarefa, responsável e prazo), só com o que foi dito.' : 'O essencial em poucas frases, os pontos principais e os próximos passos.'}</p>
+                <input className="campo mt-4 max-w-md text-[13px]" placeholder="Pedido extra (opcional): ex. focar no que o cliente pediu" value={instrucao} onChange={(e) => setInstrucao(e.target.value)} />
+                <button className="btn-principal mt-3" disabled={gerando || !conteudo.texto} onClick={gerar}>{gerando ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} {gerando ? 'Escrevendo…' : aba === 'ata' ? 'Gerar ata' : 'Gerar resumo'}</button>
+              </div>
+            ) : (
+              <textarea className="m-4 flex-1 resize-none rounded-xl border border-linha p-3 text-[14.5px] leading-relaxed outline-none focus:border-tinta/40" value={atual} onChange={(e) => setConteudo({ ...conteudo, [aba]: e.target.value })} />
+            )}
             <div className="flex flex-wrap items-center gap-2 border-t border-linha p-4">
-              <button className="btn-principal" onClick={async () => { await navigator.clipboard.writeText(texto); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }}>{copiado ? <Check size={15} /> : <Copy size={15} />} {copiado ? 'Copiado' : 'Copiar texto'}</button>
-              <button className="btn-leve" onClick={baixar}><Download size={15} /> Baixar .txt</button>
+              {atual && <button className="btn-principal" onClick={async () => { await navigator.clipboard.writeText(atual); setCopiado(true); setTimeout(() => setCopiado(false), 1500); }}>{copiado ? <Check size={15} /> : <Copy size={15} />} {copiado ? 'Copiado' : 'Copiar'}</button>}
+              {atual && <button className="btn-leve" onClick={baixar}><Download size={15} /> Baixar .txt</button>}
+              {aba !== 'texto' && atual && <button className="btn-leve" disabled={gerando} onClick={() => confirm(`Refazer ${aba === 'ata' ? 'a ata' : 'o resumo'}? O texto atual é substituído.`) && gerar()}>{gerando ? <Loader2 size={15} className="animate-spin" /> : <Sparkles size={15} />} Refazer</button>}
               {mudou && <button className="btn-leve" onClick={salvar}>Salvar alterações</button>}
               <span className="flex-1" />
               <button className="btn-fantasma text-wide" onClick={async () => { if (!confirm('Apagar esta transcrição?')) return; await api(`/transcricoes/${id}`, { method: 'DELETE' }); qc.invalidateQueries({ queryKey: ['transcricoes'] }); fechar(); }}><Trash2 size={15} /> Apagar</button>

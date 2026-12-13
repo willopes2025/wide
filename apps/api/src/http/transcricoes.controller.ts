@@ -6,6 +6,23 @@ import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { q, q1 } from '../db/conexao';
 import { enfileirar } from '../servicos/transcricao';
+import { iaJson } from '../servicos/ia';
+
+const BASE = 'Você escreve em português do Brasil, claro e direto, só com o que está na transcrição (não invente nomes, números, datas ou decisões). Áudio transcrito pode ter erros: corrija palavras óbvias. Use texto simples com títulos em MAIÚSCULAS e listas com "- ". Responda JSON {"texto": "..."}.';
+const PROMPT_RESUMO = `${BASE}
+Faça um RESUMO da conversa/reunião/áudio:
+RESUMO (3 a 5 frases do essencial)
+PONTOS PRINCIPAIS (lista)
+PRÓXIMOS PASSOS (lista do que ficou para fazer, com quem e quando se foi dito; omita a seção se não houver)`;
+const PROMPT_ATA = `${BASE}
+Faça a ATA no formato formal:
+ATA DE REUNIÃO — <assunto>
+Data: <data> | Participantes: <nomes citados ou "não identificados">
+PAUTA (assuntos tratados, em lista)
+DISCUSSÃO (por assunto: o que foi falado, em poucas linhas cada)
+DECISÕES (lista; "Nenhuma decisão registrada" se não houver)
+ENCAMINHAMENTOS (lista: tarefa — responsável — prazo; use "a definir" quando não foi dito)
+PENDÊNCIAS / DÚVIDAS EM ABERTO (lista; omita se não houver)`;
 import { existe, validar } from './comum';
 
 type Arq = { path: string; originalname: string };
@@ -45,9 +62,23 @@ export class TranscricoesController {
     return { ids };
   }
 
+  /** Gera (ou refaz) o resumo ou a ata a partir do texto transcrito. */
+  @Post(':id/gerar')
+  async gerar(@Param('id') id: string, @Body() body: unknown) {
+    const b = validar(z.object({ tipo: z.enum(['resumo', 'ata']), instrucao: z.string().max(500).optional() }), body);
+    const t = existe(await q1('select t.*, c.nome as cliente_nome from transcricoes t left join clientes c on c.id=t.cliente_id where t.id=$1', [id]));
+    if (!t.texto) throw new BadRequestException('Esta transcrição ainda não tem texto.');
+    const quando = new Date(t.criado_em).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' });
+    const contexto = `Título: ${t.titulo ?? t.arquivo}\nData: ${quando}${t.cliente_nome ? `\nCliente: ${t.cliente_nome}` : ''}${b.instrucao ? `\nPedido extra: ${b.instrucao}` : ''}\n\nTRANSCRIÇÃO:\n${String(t.texto).slice(0, 120_000)}`;
+    const r = await iaJson<{ texto: string }>(b.tipo === 'ata' ? PROMPT_ATA : PROMPT_RESUMO, contexto, 4000);
+    if (!r?.texto) throw new BadRequestException('A IA não respondeu. Confira a chave em Configurações (IA ou Transcrição com OpenAI) e tente de novo.');
+    await q(`update transcricoes set ${b.tipo}=$2 where id=$1`, [id, r.texto.trim()]);
+    return { texto: r.texto.trim() };
+  }
+
   @Patch(':id')
   async mudar(@Param('id') id: string, @Body() body: unknown) {
-    const b = validar(z.object({ titulo: z.string().max(200).optional(), cliente_id: z.string().uuid().nullable().optional(), texto: z.string().optional() }), body);
+    const b = validar(z.object({ titulo: z.string().max(200).optional(), cliente_id: z.string().uuid().nullable().optional(), texto: z.string().optional(), resumo: z.string().nullable().optional(), ata: z.string().nullable().optional() }), body);
     const sets: string[] = [];
     const vals: unknown[] = [id];
     for (const [k, v] of Object.entries(b)) { vals.push(v); sets.push(`${k}=$${vals.length}`); }
