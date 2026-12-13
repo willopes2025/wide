@@ -62,6 +62,28 @@ export class TranscricoesController {
     return { ids };
   }
 
+  /** Transcrição colada (ex.: a que o próprio YouTube mostra em "Mostrar transcrição"). Tira os horários e junta as linhas. */
+  @Post('texto')
+  async texto(@Body() body: unknown) {
+    const b = validar(z.object({ texto: z.string().min(20).max(2_000_000), titulo: z.string().max(300).nullish(), cliente_id: z.string().uuid().nullish() }), body);
+    const linhas = b.texto.replace(/\r/g, '').split('\n').map((l) => l.trim()).filter(Boolean);
+    const hora = /^(\d{1,2}:)?\d{1,2}:\d{2}$/;
+    const tempos = linhas.filter((l) => hora.test(l)).map((l) => l.split(':').reduce((a, n) => a * 60 + Number(n), 0));
+    const limpo = linhas
+      .filter((l) => !hora.test(l) && !/^\d+ (segundos?|minutos?|horas?)(,? \d+ (segundos?|minutos?))*$/i.test(l))
+      .map((l) => l.replace(/^(\d{1,2}:)?\d{1,2}:\d{2}\s+/, ''))
+      .join(' ')
+      .replace(/\s+/g, ' ')
+      .replace(/([.!?])\s+/g, '$1\n')
+      .trim();
+    const titulo = b.titulo?.trim() || 'Transcrição colada';
+    const r = await q1<{ id: string }>(
+      `insert into transcricoes (arquivo, titulo, cliente_id, status, texto, segundos, provedor, feita_em) values ($1,$1,$2,'feita',$3,$4,'colada',now()) returning id`,
+      [titulo, b.cliente_id ?? null, limpo, tempos.length ? Math.max(...tempos) : null],
+    );
+    return { id: r!.id };
+  }
+
   /** Gera (ou refaz) o resumo ou a ata a partir do texto transcrito. */
   @Post(':id/gerar')
   async gerar(@Param('id') id: string, @Body() body: unknown) {

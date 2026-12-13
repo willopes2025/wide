@@ -71,6 +71,23 @@ export function Transcricoes() {
     }
   };
 
+  const [colando, setColando] = useState(false);
+  const [colado, setColado] = useState({ titulo: '', texto: '' });
+  const enviarColado = async () => {
+    setEnviando(true);
+    try {
+      await api('/transcricoes/texto', { body: { ...colado, cliente_id: cliente || null } });
+      avisar('Transcrição guardada. Abra para gerar o resumo ou a ata.');
+      setColado({ titulo: '', texto: '' });
+      setColando(false);
+      qc.invalidateQueries({ queryKey: ['transcricoes'] });
+    } catch (e) {
+      avisar((e as Error).message, 'erro');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
   const itens = (lista.data ?? []).filter((t) => !busca || `${t.titulo} ${t.arquivo} ${t.previa ?? ''} ${t.cliente_nome ?? ''}`.toLowerCase().includes(busca.toLowerCase()));
 
   return (
@@ -107,6 +124,22 @@ export function Transcricoes() {
         <div className="mt-2 flex flex-wrap items-start gap-2">
           <textarea className="campo min-h-[44px] flex-1 py-2" rows={links.includes('\n') ? 3 : 1} placeholder="https://www.youtube.com/watch?v=..." value={links} onChange={(e) => setLinks(e.target.value)} />
           <button className="btn-principal" disabled={enviando || !/https?:\/\//.test(links)} onClick={enviarLinks}><Link2 size={15} /> Transcrever</button>
+        </div>
+        <div className="mt-3 rounded-lg bg-papel px-3 py-2.5 text-[12.5px] text-apoio">
+          <b className="text-tinta">Se o YouTube recusar o download</b> (ele bloqueia servidores), use a transcrição que o próprio YouTube mostra:
+          abra o vídeo, clique em <b>…mais</b> na descrição › <b>Mostrar transcrição</b>, selecione o texto do painel (Ctrl+A dentro dele ou arraste), copie e cole aqui.
+          Os horários saem sozinhos. Vídeo sem transcrição no YouTube: baixe o arquivo e arraste acima.
+          {!colando && <button className="ml-1 font-semibold text-wide underline" onClick={() => setColando(true)}>Colar transcrição</button>}
+          {colando && (
+            <div className="mt-2 space-y-2">
+              <input className="campo w-full" placeholder="Título (ex.: nome do vídeo)" value={colado.titulo} onChange={(e) => setColado({ ...colado, titulo: e.target.value })} />
+              <textarea className="campo min-h-[140px] w-full py-2" placeholder={'0:00\nOlá pessoal, hoje vamos falar...\n0:05\n...'} value={colado.texto} onChange={(e) => setColado({ ...colado, texto: e.target.value })} />
+              <div className="flex gap-2">
+                <button className="btn-principal" disabled={enviando || colado.texto.trim().length < 20} onClick={enviarColado}><Check size={15} /> Guardar transcrição</button>
+                <button className="rounded-lg px-3 text-[13px] text-apoio hover:bg-white" onClick={() => setColando(false)}>Cancelar</button>
+              </div>
+            </div>
+          )}
         </div>
       </div>
 
