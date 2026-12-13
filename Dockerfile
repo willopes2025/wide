@@ -10,7 +10,10 @@ RUN npm -w @wide/hub-api run build && cp -r apps/api/src/db/migracoes apps/api/d
  && npm -w @wide/hub-web run build
 
 FROM node:22-alpine
-RUN apk add --no-cache ffmpeg
+# ffmpeg: áudio/vídeo. yt-dlp (+python3): baixar o som de vídeos do YouTube para transcrever; usa o node como motor JS.
+RUN apk add --no-cache ffmpeg python3 \
+ && wget -qO /usr/local/bin/yt-dlp https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp \
+ && chmod +x /usr/local/bin/yt-dlp
 WORKDIR /app
 ENV NODE_ENV=production
 COPY package.json package-lock.json* ./

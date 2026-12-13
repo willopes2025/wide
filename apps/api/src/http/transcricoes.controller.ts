@@ -35,6 +35,16 @@ export class TranscricoesController {
     return { ids };
   }
 
+  /** Links do YouTube (um por linha). O servidor baixa só o som e transcreve. */
+  @Post('links')
+  async links(@Body() body: unknown) {
+    const b = validar(z.object({ links: z.string().min(8).max(5000), cliente_id: z.string().uuid().nullish() }), body);
+    const lista = [...new Set(b.links.split(/[\s,]+/).map((x) => x.trim()).filter((x) => /^https?:\/\/\S+\.\S+/i.test(x)))].slice(0, 30);
+    if (!lista.length) throw new BadRequestException('Cole pelo menos um link de vídeo (ex.: https://www.youtube.com/watch?v=...).');
+    const ids = await enfileirar(lista.map((l) => ({ conteudo: '', nome: l, link: l })), { cliente_id: b.cliente_id ?? null });
+    return { ids };
+  }
+
   @Patch(':id')
   async mudar(@Param('id') id: string, @Body() body: unknown) {
     const b = validar(z.object({ titulo: z.string().max(200).optional(), cliente_id: z.string().uuid().nullable().optional(), texto: z.string().optional() }), body);

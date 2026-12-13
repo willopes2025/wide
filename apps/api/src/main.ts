@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
 import { iniciarAgendador } from './servicos/agendador';
-import { limparPresas } from './servicos/transcricao';
+import { atualizarYtdlp, limparPresas } from './servicos/transcricao';
 
 async function main() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: true });
@@ -30,5 +30,7 @@ async function main() {
   console.log(`Hub Wide no ar em :${porta}`);
   iniciarAgendador();
   void limparPresas().catch(() => undefined);
+  atualizarYtdlp();
+  setInterval(atualizarYtdlp, 24 * 3600_000);
 }
 main();

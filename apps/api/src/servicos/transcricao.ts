@@ -113,13 +113,54 @@ export async function transcreverArquivo(origem: Buffer | string, nome: string) 
 }
 
 // ---------------------------------------------------------------- fila (um por vez, em segundo plano)
-const arquivos = new Map<string, { conteudo: Buffer | string; nome: string }>();
+type Item = { conteudo: Buffer | string; nome: string; link?: string };
+const arquivos = new Map<string, Item>();
+
+/** Baixa só o som de um vídeo do YouTube (ou outro site que o yt-dlp aceite). Devolve o arquivo e o título. */
+async function baixarLink(link: string, pasta: string) {
+  const base = ['--no-playlist', '--no-warnings', '--js-runtimes', 'node', '--max-filesize', '2000M', '--socket-timeout', '30'];
+  let titulo = link;
+  try {
+    titulo = (await saida('yt-dlp', [...base, '--skip-download', '--print', 'title', link])).trim().split('\n')[0] || link;
+  } catch { /* segue sem título */ }
+  try {
+    await rodarBaixa('yt-dlp', [...base, '-f', 'bestaudio/best', '-o', join(pasta, 'midia.%(ext)s'), link]);
+  } catch (e) {
+    const m = (e as Error).message;
+    if (/sign in to confirm|not a bot|429|too many requests/i.test(m)) throw new ErroTranscricao('O YouTube bloqueou o download a partir do servidor (pediu confirmação de "não sou robô"). Tente de novo mais tarde ou baixe o vídeo e envie o arquivo.');
+    if (/private|members-only|age|login/i.test(m)) throw new ErroTranscricao('Esse vídeo é privado, só para membros ou com restrição de idade: baixe e envie o arquivo.');
+    if (/unsupported url|not a valid url|is not a valid/i.test(m)) throw new ErroTranscricao('Não reconheci esse link de vídeo.');
+    throw new ErroTranscricao(`Não consegui baixar o vídeo (${m.split('\n').filter(Boolean).slice(-1)[0]?.slice(0, 160)}).`);
+  }
+  const f = (await readdir(pasta)).find((x) => x.startsWith('midia.'));
+  if (!f) throw new ErroTranscricao('O download do vídeo não gerou arquivo.');
+  return { caminho: join(pasta, f), titulo: titulo.slice(0, 200) };
+}
+
+function saida(cmd: string, args: string[]): Promise<string> {
+  return new Promise((ok, falha) => {
+    const p = spawn(cmd, args);
+    let out = '';
+    let err = '';
+    p.stdout.on('data', (d) => (out += d));
+    p.stderr.on('data', (d) => (err += d));
+    p.on('error', falha);
+    p.on('close', (c) => (c === 0 ? ok(out) : falha(new Error(err || `saiu com ${c}`))));
+  });
+}
+const rodarBaixa = (cmd: string, args: string[]) => saida(cmd, args);
+
+/** Mantém o yt-dlp em dia (o YouTube muda sempre). */
+export function atualizarYtdlp() {
+  const p = spawn('yt-dlp', ['-U']);
+  p.on('error', () => undefined);
+}
 let rodando = false;
 
-export async function enfileirar(lista: { conteudo: Buffer | string; nome: string }[], dados: { cliente_id?: string | null }) {
+export async function enfileirar(lista: Item[], dados: { cliente_id?: string | null }) {
   const ids: string[] = [];
   for (const a of lista) {
-    const r = await q1<{ id: string }>('insert into transcricoes (arquivo, titulo, cliente_id) values ($1,$2,$3) returning id', [a.nome, a.nome.replace(/\.[^.]+$/, ''), dados.cliente_id ?? null]);
+    const r = await q1<{ id: string }>('insert into transcricoes (arquivo, titulo, cliente_id) values ($1,$2,$3) returning id', [a.nome, a.link ? a.nome : a.nome.replace(/\.[^.]+$/, ''), dados.cliente_id ?? null]);
     arquivos.set(r.id, a);
     ids.push(r.id);
   }
@@ -136,14 +177,23 @@ async function processar() {
       if (!prox) break;
       const a = arquivos.get(prox)!;
       await q(`update transcricoes set status='andamento', erro=null where id=$1`, [prox]);
+      let pastaLink: string | null = null;
       try {
+        if (a.link) {
+          pastaLink = await mkdtemp(join(tmpdir(), 'link-'));
+          const b = await baixarLink(a.link, pastaLink);
+          await q(`update transcricoes set titulo=$2 where id=$1 and (titulo is null or titulo=arquivo)`, [prox, b.titulo]);
+          a.conteudo = b.caminho;
+          a.nome = b.caminho;
+        }
         const r = await transcreverArquivo(a.conteudo, a.nome);
         await q(`update transcricoes set status='feita', texto=$2, segundos=$3, provedor=$4, feita_em=now() where id=$1`, [prox, r.texto, r.segundos, r.provedor]);
       } catch (e) {
         const msg = e instanceof ErroTranscricao ? e.message : `Não deu para transcrever (${(e as Error).message}).`;
         await q(`update transcricoes set status='falhou', erro=$2 where id=$1`, [prox, msg.slice(0, 400)]);
       }
-      if (typeof a.conteudo === 'string') await rm(a.conteudo, { force: true }).catch(() => undefined);
+      if (typeof a.conteudo === 'string' && a.conteudo) await rm(a.conteudo, { force: true }).catch(() => undefined);
+      if (pastaLink) await rm(pastaLink, { recursive: true, force: true }).catch(() => undefined);
       arquivos.delete(prox);
     }
   } finally {

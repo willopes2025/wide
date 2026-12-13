@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Check, Copy, Download, FileAudio, FileVideo, Loader2, Search, Trash2, Upload, X } from 'lucide-react';
+import { Check, Copy, Download, FileAudio, FileVideo, Link2, Loader2, Search, Trash2, Upload, X, MonitorPlay as Youtube } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api';
@@ -56,11 +56,26 @@ export function Transcricoes() {
     }
   };
 
+  const [links, setLinks] = useState('');
+  const enviarLinks = async () => {
+    setEnviando(true);
+    try {
+      const r = await api<{ ids: string[] }>('/transcricoes/links', { body: { links, cliente_id: cliente || null } });
+      avisar(`${r.ids.length} vídeo(s) na fila. O servidor baixa o som e transcreve.`);
+      setLinks('');
+      qc.invalidateQueries({ queryKey: ['transcricoes'] });
+    } catch (e) {
+      avisar((e as Error).message, 'erro');
+    } finally {
+      setEnviando(false);
+    }
+  };
+
   const itens = (lista.data ?? []).filter((t) => !busca || `${t.titulo} ${t.arquivo} ${t.previa ?? ''} ${t.cliente_nome ?? ''}`.toLowerCase().includes(busca.toLowerCase()));
 
   return (
     <div>
-      <Cabecalho titulo="Transcrever áudios e vídeos" sub="Envie áudios ou vídeos baixados de outro sistema (WhatsApp, ligações, reuniões, Reels, gravações). Do vídeo só o som é usado. O texto fica guardado aqui; o arquivo não." />
+      <Cabecalho titulo="Transcrever áudios e vídeos" sub="Envie áudios, vídeos ou links do YouTube (WhatsApp, ligações, reuniões, Reels, aulas). Do vídeo só o som é usado. O texto fica guardado aqui; o arquivo não." />
       {semChave && (
         <div className="mb-4 rounded-bloco bg-alerta-claro px-4 py-3 text-[13.5px] text-alerta">
           Falta a chave de transcrição. Cole a da OpenAI ou do ElevenLabs em <Link className="font-semibold underline" to="/configuracoes">Configurações › Transcrição</Link>.
@@ -86,6 +101,15 @@ export function Transcricoes() {
         </div>
       </div>
 
+      <div className="mt-3 rounded-bloco border border-linha bg-white p-4">
+        <div className="flex items-center gap-2 text-[14px] font-semibold"><Youtube size={17} className="text-wide" /> Link do YouTube</div>
+        <p className="text-[12.5px] text-apoio">Cole o link do vídeo (ou vários, um por linha). O servidor baixa só o som e transcreve; o título do vídeo vira o nome.</p>
+        <div className="mt-2 flex flex-wrap items-start gap-2">
+          <textarea className="campo min-h-[44px] flex-1 py-2" rows={links.includes('\n') ? 3 : 1} placeholder="https://www.youtube.com/watch?v=..." value={links} onChange={(e) => setLinks(e.target.value)} />
+          <button className="btn-principal" disabled={enviando || !/https?:\/\//.test(links)} onClick={enviarLinks}><Link2 size={15} /> Transcrever</button>
+        </div>
+      </div>
+
       <div className="mt-5 flex items-center gap-2">
         <div className="relative flex-1">
           <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" />
@@ -100,13 +124,13 @@ export function Transcricoes() {
           <div className="bloco divide-y divide-linha">
             {itens.map((t) => (
               <button key={t.id} onClick={() => t.status === 'feita' && setAberta(t.id)} className="flex w-full items-start gap-3 px-4 py-3 text-left hover:bg-papel/60">
-                {VIDEO.test(t.arquivo) ? <FileVideo size={18} className="mt-0.5 shrink-0 text-suave" /> : <FileAudio size={18} className="mt-0.5 shrink-0 text-suave" />}
+                {/^https?:\/\//.test(t.arquivo) ? <Youtube size={18} className="mt-0.5 shrink-0 text-suave" /> : VIDEO.test(t.arquivo) ? <FileVideo size={18} className="mt-0.5 shrink-0 text-suave" /> : <FileAudio size={18} className="mt-0.5 shrink-0 text-suave" />}
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="truncate text-[14px] font-medium">{t.titulo || t.arquivo}</span>
                     {t.cliente_nome && <EtiquetaCliente nome={t.cliente_nome} cor={t.cliente_cor} />}
                   </div>
-                  <div className="truncate text-[12.5px] text-apoio">{t.status === 'falhou' ? t.erro : t.previa || t.arquivo}</div>
+                  <div className="truncate text-[12.5px] text-apoio">{t.status === 'falhou' ? t.erro : t.status === 'andamento' && /^https?:\/\//.test(t.arquivo) && !t.previa ? 'Baixando o som do vídeo e transcrevendo…' : t.previa || t.arquivo}</div>
                   <div className="text-[11.5px] text-suave">{dataHora(t.criado_em)}{t.segundos ? ` · ${tempo(t.segundos)}` : ''}</div>
                 </div>
                 <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-[12px] font-medium ${SIT[t.status]?.c}`}>{SIT[t.status]?.t}</span>
