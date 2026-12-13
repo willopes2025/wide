@@ -110,7 +110,6 @@ services:
       TS_SOCKS5_SERVER: ":1055"
       TS_STATE_DIR: /var/lib/tailscale
       TS_HOSTNAME: hub-wide
-      TS_EXTRA_ARGS: --exit-node-allow-lan-access=false
     volumes:
       - ./tailscale:/var/lib/tailscale
     networks:
