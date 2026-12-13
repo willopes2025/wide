@@ -38,6 +38,8 @@ export function Whatsapp() {
   const lista = useQuery({ queryKey: ['conversas', params.toString()], queryFn: () => api<ConversaItem[]>(`/conversas?${params}`), refetchInterval: 5_000 });
   const atual = lista.data?.find((c) => c.id === id);
   const conectado = num.data?.estado === 'open';
+  // "connecting" (o WhatsApp está se reconectando sozinho) ou falha momentânea na consulta: não é desconexão.
+  const transitorio = ['connecting', 'verificando'].includes(num.data?.estado) || (!num.data && num.isLoading);
   useEffect(() => { if (conectado && !num.data?.externo) setQr(false); }, [conectado, num.data?.externo]);
   const semWebhook = num.data?.externo && num.data?.provedor === 'evolution' && conectado && !num.data?.recebendo;
 
@@ -47,8 +49,8 @@ export function Whatsapp() {
         <div className="space-y-3 border-b border-linha p-4">
           <div className="flex items-center gap-2">
             <h1 className="flex-1 text-[20px] font-semibold">Chat</h1>
-            <button onClick={() => setQr(true)} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] ${conectado ? 'bg-ok-claro text-ok' : 'bg-wide-claro text-wide-escuro'}`} title="Número da Wide">
-              {conectado ? <Wifi size={13} /> : <WifiOff size={13} />}{conectado ? telefone(num.data?.telefone) || 'conectado' : 'conectar WhatsApp'}
+            <button onClick={() => setQr(true)} className={`flex items-center gap-1 rounded-full px-2.5 py-1 text-[12px] ${conectado ? 'bg-ok-claro text-ok' : transitorio ? 'bg-papel text-apoio' : 'bg-wide-claro text-wide-escuro'}`} title="Número da Wide">
+              {conectado ? <Wifi size={13} /> : <WifiOff size={13} />}{conectado ? telefone(num.data?.telefone) || 'conectado' : transitorio ? 'reconectando…' : 'conectar WhatsApp'}
             </button>
           </div>
           {semWebhook && <button onClick={() => setQr(true)} className="w-full rounded-bloco bg-wide-claro px-3 py-2 text-left text-[13px] text-wide-escuro">As mensagens do número ainda vão para outro sistema. Toque para receber no Hub.</button>}

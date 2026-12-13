@@ -108,7 +108,9 @@ export async function estadoNumero() {
     try {
       return await estadoExterno(f);
     } catch (err) {
-      return { instalado: true, externo: true, provedor: f.provedor, instancia: f.cfg.instancia, servidor: f.cfg.url, estado: 'close', qr: null, telefone: null, nomePerfil: null, erro: (err as Error).message };
+      // Falha momentânea ao consultar o servidor: mantém o último estado conhecido em vez de mostrar "desconectado".
+      const n = await numero();
+      return { instalado: true, externo: true, provedor: f.provedor, instancia: f.cfg.instancia, servidor: f.cfg.url, estado: n.estado === 'open' ? 'open' : 'verificando', qr: null, telefone: n.telefone, nomePerfil: n.nome_perfil, erro: (err as Error).message };
     }
   }
   const n = await numero();
