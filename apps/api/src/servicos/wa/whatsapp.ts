@@ -168,11 +168,39 @@ export async function garantirConversa(telefone: string, nome: string | null, cr
   return c;
 }
 
+/** Conversa de grupo: não vira lead; o nome vem do servidor do WhatsApp. */
+export async function garantirGrupo(id: string, jid: string) {
+  let c = await q1('select * from wa_conversas where telefone=$1', [id]);
+  if (!c) c = await q1(`insert into wa_conversas (telefone, jid, grupo, ia_ignorar) values ($1,$2,true,true) on conflict (telefone) do update set grupo=true returning *`, [id, jid]);
+  if (!c.nome) {
+    const nome = await nomeDoGrupo(jid).catch(() => null);
+    if (nome) { await q('update wa_conversas set nome=$2 where id=$1', [c.id, nome]); c.nome = nome; }
+  }
+  return c;
+}
+
+async function nomeDoGrupo(jid: string) {
+  const f = await fonte();
+  let url: string, inst: string, chave: string;
+  if (f.externo) {
+    if (f.provedor !== 'evolution') return null;
+    url = f.cfg.url!; inst = f.cfg.instancia!; chave = f.cfg.token!;
+  } else {
+    const n = await numero();
+    const c = configInterna(n.id);
+    url = c.url; inst = c.instancia; chave = c.chave;
+  }
+  const r = await fetch(`${url.replace(/\/$/, '')}/group/findGroupInfos/${encodeURIComponent(inst)}?groupJid=${encodeURIComponent(jid)}`, { headers: { apikey: chave }, signal: AbortSignal.timeout(15_000) });
+  if (!r.ok) return null;
+  const j = (await r.json()) as { subject?: string };
+  return j.subject?.slice(0, 120) || null;
+}
+
 /** Webhook do Evolution: mensagens, status, reações e apagadas. */
 export async function receber(lido: Lido) {
   for (const m of lido.mensagens) {
     if (!m.telefone) continue;
-    const conv = await garantirConversa(m.telefone, m.minha ? null : m.nome, !m.minha);
+    const conv = m.grupo ? await garantirGrupo(m.telefone, m.jid!) : await garantirConversa(m.telefone, m.minha ? null : m.nome, !m.minha);
     if (m.jid && m.jid !== conv.jid) await q('update wa_conversas set jid=$2 where id=$1', [conv.id, m.jid]);
     let caminho: string | null = null;
     let mime: string | null = m.midia?.mime ?? null;
@@ -187,7 +215,7 @@ export async function receber(lido: Lido) {
     const ins = await q1(
       `insert into wa_mensagens (conversa_id, id_externo, minha, tipo, texto, midia_ref, midia_caminho, midia_mime, midia_nome, status, cita_id_externo, quando, autor)
        values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) on conflict (id_externo) do nothing returning id`,
-      [conv.id, m.idExterno, m.minha, m.tipo, m.texto, m.midia?.ref ?? null, caminho, mime, m.midia?.nome ?? null, m.minha ? 'enviada' : 'recebida', m.citaIdExterno ?? null, m.quando, m.minha ? 'celular' : null],
+      [conv.id, m.idExterno, m.minha, m.tipo, m.texto, m.midia?.ref ?? null, caminho, mime, m.midia?.nome ?? null, m.minha ? 'enviada' : 'recebida', m.citaIdExterno ?? null, m.quando, m.minha ? 'celular' : m.autorGrupo ?? null],
     );
     if (!ins) continue;
     const previa = m.texto ?? `[${m.tipo}]`;
@@ -197,7 +225,7 @@ export async function receber(lido: Lido) {
       [conv.id, m.quando, previa.slice(0, 140), m.minha],
     );
     if (!m.minha && conv.lead_id) await q('update leads set atualizado_em=now() where id=$1', [conv.lead_id]);
-    if (!m.minha) agendarTriagem(conv.id);
+    if (!m.minha && !m.grupo) agendarTriagem(conv.id);
   }
   for (const s of lido.status) await q('update wa_mensagens set status=$2, erro=$3 where id_externo=$1', [s.idExterno, s.status, s.erro ?? null]);
   for (const r of lido.reacoes) await q(`update wa_mensagens set reacoes = (select coalesce(jsonb_agg(x),'[]') from jsonb_array_elements(reacoes) x where (x->>'minha')::boolean <> $3) || case when $2='' then '[]'::jsonb else jsonb_build_array(jsonb_build_object('emoji',$2::text,'minha',$3::boolean)) end where id_externo=$1`, [r.idExterno, r.emoji, r.minha]);
@@ -211,13 +239,13 @@ export async function enviar(conversaId: string, m: Omit<MensagemSaida, 'para'>,
   const cx = await conexao();
   let caminho: string | null = null;
   if (m.midia) caminho = salvarMidia(m.midia.conteudo, m.midia.mime, m.midia.nome);
-  const r = await cx.enviar({ ...m, para: conv.telefone });
+  const r = await cx.enviar({ ...m, para: conv.grupo ? `${conv.telefone}@g.us` : conv.telefone });
   await q(
     `insert into wa_mensagens (conversa_id, id_externo, minha, tipo, texto, midia_caminho, midia_mime, midia_nome, status, cita_id_externo, autor) values ($1,$2,true,$3,$4,$5,$6,$7,'enviada',$8,$9) on conflict (id_externo) do nothing`,
     [conversaId, r.idExterno, m.tipo, m.texto ?? null, caminho, m.midia?.mime ?? null, m.midia?.nome ?? null, m.citar?.idExterno ?? null, autor],
   );
   await q('update wa_conversas set ultima_em=now(), ultima_previa=$2, nao_lidas=0 where id=$1', [conversaId, (m.texto ?? `[${m.tipo}]`).slice(0, 140)]);
-  if (conv.cliente_id) await registrar(conv.cliente_id, 'whatsapp', `WhatsApp enviado: ${(m.texto ?? m.tipo).slice(0, 80)}`);
+  if (conv.cliente_id && !conv.grupo) await registrar(conv.cliente_id, 'whatsapp', `WhatsApp enviado: ${(m.texto ?? m.tipo).slice(0, 80)}`);
   return r;
 }
 

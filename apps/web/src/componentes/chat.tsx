@@ -117,6 +117,7 @@ export function Bolha({ m, nomeContato, podeAgir, citar, reagir, apagar, avisar 
         >
           {m.porAgente && <div className="mb-0.5 flex items-center gap-1 text-[11.5px] text-white/60"><Bot size={12} /> Agente IA</div>}
           {saida && m.autor && !m.porAgente && <div className="mb-0.5 text-[11.5px] text-white/55">{m.autor.split(' ')[0]}</div>}
+          {!saida && m.autor && <div className="mb-0.5 text-[12px] font-semibold text-wide">{m.autor}</div>}
           {m.citada && (
             <button
               type="button"

@@ -9,7 +9,7 @@ export interface Mensagem {
 
 export interface ConversaItem {
   id: string; telefone: string; nome: string | null; naoLidas: number; fixada: boolean; ultimaMensagemEm: string | null; ultimoTexto: string | null;
-  leadId: string | null; leadNome: string | null; leadEtapa: string | null; clienteId: string | null; clienteNome: string | null; clienteCor: string | null;
+  leadId: string | null; leadNome: string | null; leadEtapa: string | null; clienteId: string | null; clienteNome: string | null; clienteCor: string | null; grupo?: boolean;
 }
 
 /** Quem está logado (para "assinar com meu nome"). */

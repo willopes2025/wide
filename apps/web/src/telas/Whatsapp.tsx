@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Wifi, WifiOff } from 'lucide-react';
+import { History, LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Users, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
@@ -19,6 +19,7 @@ const FILTROS = [
   { v: 'leads', r: 'Leads' },
   { v: 'clientes', r: 'Clientes' },
   { v: 'sem', r: 'Sem vínculo' },
+  { v: 'grupos', r: 'Grupos' },
   { v: 'arquivadas', r: 'Arquivadas' },
 ];
 
@@ -79,6 +80,7 @@ export function Whatsapp() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline gap-2">
                       {c.fixada && <Pin size={13} className="shrink-0 self-center text-suave" />}
+                      {c.grupo && <Users size={13} className="shrink-0 self-center text-suave" />}
                       <span className={`truncate ${c.naoLidas ? 'font-semibold' : 'font-medium'}`}>{c.nome ?? telefone(c.telefone)}</span>
                       <span className="ml-auto shrink-0 text-[12px] text-suave">{quando(c.ultimaMensagemEm)}</span>
                     </div>

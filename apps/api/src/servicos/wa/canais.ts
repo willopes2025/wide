@@ -48,6 +48,8 @@ export interface MensagemEntrada {
   citaIdExterno?: string;
   /** Id da conversa no WhatsApp (ex.: 5527...@s.whatsapp.net ou 1234@lid). */
   jid?: string;
+  grupo?: boolean;
+  autorGrupo?: string;
 }
 
 export interface ReacaoEntrada {
@@ -347,7 +349,7 @@ class Evolution implements Conexao {
   }
 
   async enviar(m: MensagemSaida) {
-    const numero = m.para.replace(/\D/g, '');
+    const numero = m.para.includes('@g.us') ? m.para : m.para.replace(/\D/g, '');
     const citar = m.citar ? { quoted: { key: { id: m.citar.idExterno, fromMe: m.citar.minha, remoteJid: `${numero}@s.whatsapp.net` }, message: { conversation: m.citar.texto ?? '' } } } : {};
     let r: { key?: { id?: string } };
     if (m.tipo === 'texto' || m.tipo === 'template') {
@@ -368,11 +370,11 @@ class Evolution implements Conexao {
   }
 
   async reagir(para: string, alvo: AlvoMensagem, emoji: string) {
-    await this.chamar(`message/sendReaction/${this.i}`, { method: 'POST', body: JSON.stringify({ key: { remoteJid: `${para.replace(/\D/g, '')}@s.whatsapp.net`, fromMe: alvo.minha, id: alvo.idExterno }, reaction: emoji }) });
+    await this.chamar(`message/sendReaction/${this.i}`, { method: 'POST', body: JSON.stringify({ key: { remoteJid: para.includes('@') ? para : `${para.replace(/\D/g, '')}@s.whatsapp.net`, fromMe: alvo.minha, id: alvo.idExterno }, reaction: emoji }) });
   }
 
   async apagar(para: string, alvo: AlvoMensagem) {
-    await this.chamar(`chat/deleteMessageForEveryone/${this.i}`, { method: 'DELETE', body: JSON.stringify({ id: alvo.idExterno, remoteJid: `${para.replace(/\D/g, '')}@s.whatsapp.net`, fromMe: alvo.minha }) });
+    await this.chamar(`chat/deleteMessageForEveryone/${this.i}`, { method: 'DELETE', body: JSON.stringify({ id: alvo.idExterno, remoteJid: para.includes('@') ? para : `${para.replace(/\D/g, '')}@s.whatsapp.net`, fromMe: alvo.minha }) });
   }
 
   async baixarMidia(ref: string) {
@@ -426,9 +428,10 @@ export function lerEvolution(corpo: unknown): Lido {
     for (const d of lista) {
       const k = d.key ?? {};
       const jid: string = k.remoteJid ?? '';
-      if (/@g\.us$|@broadcast$|@newsletter$/.test(jid) || jid.includes('broadcast')) continue;
-      // Contas novas chegam com "@lid"; o número de verdade vem no campo alternativo.
-      const telefone = numeroDoJid(jid) || numeroDoJid(k.remoteJidAlt) || numeroDoJid(k.senderPn) || numeroDoJid(d.senderPn);
+      if (/@broadcast$|@newsletter$/.test(jid) || jid.includes('broadcast')) continue;
+      const grupo = jid.endsWith('@g.us');
+      // Contas novas chegam com "@lid"; o número de verdade vem no campo alternativo. Grupo: o "telefone" é o id do grupo.
+      const telefone = grupo ? jid.split('@')[0] : numeroDoJid(jid) || numeroDoJid(k.remoteJidAlt) || numeroDoJid(k.senderPn) || numeroDoJid(d.senderPn);
       if (!telefone || !k.id) continue;
       const msg = d.message ?? {};
       if (msg.reactionMessage) {
@@ -449,7 +452,10 @@ export function lerEvolution(corpo: unknown): Lido {
       out.mensagens.push({
         telefone,
         jid,
-        nome: d.pushName ?? null,
+        grupo,
+        // No grupo, quem escreveu (o nome do grupo vem da instância).
+        autorGrupo: grupo && !k.fromMe ? (d.pushName || numeroDoJid(k.participantAlt) || numeroDoJid(k.participant) || 'Participante') : undefined,
+        nome: grupo ? null : d.pushName ?? null,
         idExterno: String(k.id),
         minha: !!k.fromMe,
         tipo,

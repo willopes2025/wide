@@ -47,7 +47,9 @@ export class ChatController {
     if (filtro === 'nao_lidas') onde.push('c.nao_lidas > 0');
     if (filtro === 'leads') onde.push('c.lead_id is not null and c.cliente_id is null');
     if (filtro === 'clientes') onde.push('c.cliente_id is not null');
-    if (filtro === 'sem') onde.push('c.lead_id is null and c.cliente_id is null');
+    if (filtro === 'sem') onde.push('c.lead_id is null and c.cliente_id is null and not c.grupo');
+    if (filtro === 'grupos') onde.push('c.grupo');
+    if (filtro === 'conversas') onde.push('not c.grupo');
     if (filtro === 'arquivadas') onde[0] = 'c.arquivada';
     const p: unknown[] = [];
     if (busca) {
@@ -56,7 +58,7 @@ export class ChatController {
     }
     return q(
       `select c.id, c.telefone, coalesce(c.nome, l.nome) as nome, c.nao_lidas as "naoLidas", c.fixada, c.ultima_em as "ultimaMensagemEm", c.ultima_previa as "ultimoTexto",
-         c.lead_id as "leadId", coalesce(l.empresa, l.nome) as "leadNome", l.etapa as "leadEtapa", c.cliente_id as "clienteId", cl.nome as "clienteNome", cl.cor as "clienteCor"
+         c.lead_id as "leadId", coalesce(l.empresa, l.nome) as "leadNome", l.etapa as "leadEtapa", c.cliente_id as "clienteId", cl.nome as "clienteNome", cl.cor as "clienteCor", c.grupo
        from wa_conversas c left join leads l on l.id=c.lead_id left join clientes cl on cl.id=c.cliente_id
        where ${onde.join(' and ')} order by c.fixada desc, c.ultima_em desc nulls last limit 300`,
       p,
@@ -215,7 +217,7 @@ export class ChatController {
   @Post('mensagens/:id/reagir')
   async reagir(@Param('id') id: string, @Body() body: unknown) {
     const { emoji } = validar(z.object({ emoji: z.string().max(8) }), body);
-    const m = existe(await q1('select m.*, c.telefone from wa_mensagens m join wa_conversas c on c.id=m.conversa_id where m.id=$1', [id]));
+    const m = existe(await q1('select m.*, case when c.grupo then c.telefone || \'@g.us\' else c.telefone end as telefone from wa_mensagens m join wa_conversas c on c.id=m.conversa_id where m.id=$1', [id]));
     if (!m.id_externo) throw new BadRequestException('Mensagem sem id no WhatsApp.');
     const cx = await conexao();
     await cx.reagir!(m.telefone, { idExterno: m.id_externo, minha: m.minha }, emoji).catch(erro);
@@ -225,7 +227,7 @@ export class ChatController {
 
   @Delete('mensagens/:id')
   async apagar(@Param('id') id: string) {
-    const m = existe(await q1('select m.*, c.telefone from wa_mensagens m join wa_conversas c on c.id=m.conversa_id where m.id=$1', [id]));
+    const m = existe(await q1('select m.*, case when c.grupo then c.telefone || \'@g.us\' else c.telefone end as telefone from wa_mensagens m join wa_conversas c on c.id=m.conversa_id where m.id=$1', [id]));
     if (m.nota || !m.id_externo) {
       await q('delete from wa_mensagens where id=$1', [id]);
       return { ok: true };
