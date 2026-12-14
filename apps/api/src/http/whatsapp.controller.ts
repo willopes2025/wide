@@ -8,6 +8,7 @@ import { caminhoMidia, linkMidia, linkValido, LIMITE_MIDIA, tipoPorMime } from '
 import { conectar, conexao, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
 import { abrirChamado } from './suporte.controller';
 import { analisarConversa } from '../servicos/triagem';
+import { recuperar } from '../servicos/wa/vigia';
 import { existe, Publico, Sess, Sessao, validar } from './comum';
 
 const erro = (e: unknown) => {
@@ -24,6 +25,18 @@ export class WhatsappController {
   @Post('numero/conectar')
   conectar() {
     return conectar().catch(erro);
+  }
+
+  /** Busca no servidor do WhatsApp as mensagens das últimas horas que não chegaram (queda, atualização do Hub). */
+  @Post('numero/recuperar')
+  async recuperarMsgs(@Body() body: { horas?: number }) {
+    const horas = Math.min(Math.max(Number(body?.horas) || 24, 1), 24 * 7);
+    return { recuperadas: await recuperar(new Date(Date.now() - horas * 3600_000)).catch(erro) };
+  }
+
+  @Get('numero/quedas')
+  quedas() {
+    return q('select caiu_em, estado, voltou_em, recuperadas from wa_quedas order by id desc limit 30');
   }
 
   /** Grupos do WhatsApp no chat: lê ou liga/desliga na instância (o resto da configuração fica igual). */

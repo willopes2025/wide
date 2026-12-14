@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { AppModule } from './app.module';
 import { iniciarAgendador } from './servicos/agendador';
+import { iniciarVigia } from './servicos/wa/vigia';
 import { atualizarYtdlp, limparPresas } from './servicos/transcricao';
 
 async function main() {
@@ -29,6 +30,7 @@ async function main() {
   servidor.timeout = 0;
   console.log(`Hub Wide no ar em :${porta}`);
   iniciarAgendador();
+  iniciarVigia();
   void limparPresas().catch(() => undefined);
   atualizarYtdlp();
   setInterval(atualizarYtdlp, 24 * 3600_000);

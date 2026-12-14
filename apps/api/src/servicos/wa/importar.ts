@@ -30,7 +30,7 @@ async function conversaDoNumero(tel: string, nome: string | null) {
   return ja ?? (await garantirConversa(vs[0], nome, true));
 }
 
-async function credenciais() {
+export async function credenciais() {
   const f = await fonte();
   if (f.externo) {
     if (f.provedor === 'zapi') throw new ErroCanal('A Z-API não guarda o histórico das conversas. Use "Importar do arquivo" com a conversa exportada do celular.');

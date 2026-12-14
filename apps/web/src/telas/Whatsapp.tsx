@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { History, LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, UserPlus, Users, Wifi, WifiOff } from 'lucide-react';
+import { History, LifeBuoy, Pin, Plus, QrCode, Search, Sparkles, RefreshCw, UserPlus, Users, Wifi, WifiOff } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api';
@@ -50,6 +50,19 @@ export function Whatsapp() {
       setMudandoGrupos(false);
     }
   };
+  const [buscandoFalta, setBuscandoFalta] = useState(false);
+  const buscarFalta = async () => {
+    setBuscandoFalta(true);
+    try {
+      const r = await api<{ recuperadas: number }>('/wa/numero/recuperar', { body: { horas: 48 } });
+      avisarGrupos(r.recuperadas ? `${r.recuperadas} mensagem(ns) que faltavam foram trazidas.` : 'Nenhuma mensagem faltando nas últimas 48 h.');
+      lista.refetch();
+    } catch (e) {
+      avisarGrupos((e as Error).message, 'erro');
+    } finally {
+      setBuscandoFalta(false);
+    }
+  };
   const lista = useQuery({ queryKey: ['conversas', params.toString()], queryFn: () => api<ConversaItem[]>(`/conversas?${params}`), refetchInterval: 5_000 });
   const atual = lista.data?.find((c) => c.id === id);
   const conectado = num.data?.estado === 'open';
@@ -74,6 +87,7 @@ export function Whatsapp() {
               <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-suave" />
               <input className="campo pl-9" placeholder="Nome, empresa ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
             </div>
+            <button className="btn-leve h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Buscar mensagens que não chegaram (últimas 48 h)" aria-label="Buscar mensagens que faltaram" disabled={buscandoFalta} onClick={buscarFalta}><RefreshCw size={17} className={buscandoFalta ? 'animate-spin' : ''} /></button>
             <button className="btn-leve h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Importar conversa de um contato" aria-label="Importar conversa" onClick={() => setImportar(true)}><History size={18} /></button>
             <button className="btn-principal h-[42px] w-[42px] shrink-0 rounded-full p-0" title="Nova conversa" aria-label="Nova conversa" onClick={() => setNova(true)}><Plus size={19} /></button>
           </div>
