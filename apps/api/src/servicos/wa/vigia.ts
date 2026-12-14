@@ -52,48 +52,50 @@ async function passo() {
   }
 }
 
-/** Busca no servidor do WhatsApp as conversas com movimento desde `desde` e grava as mensagens que faltam. */
+/** Busca no servidor do WhatsApp as mensagens desde `desde` e grava as que faltam (as que já estão no Hub são ignoradas). */
 export async function recuperar(desde: Date) {
   const inicio = new Date();
   const cr = await credenciais();
-  const chamar = async (caminho: string, corpo: unknown) => {
-    const r = await fetch(`${cr.url}${caminho}/${encodeURIComponent(cr.instancia)}`, {
-      method: 'POST',
-      headers: { apikey: cr.chave, 'content-type': 'application/json' },
-      body: JSON.stringify(corpo),
-      signal: AbortSignal.timeout(60_000),
-    });
-    if (!r.ok) throw new Error(`${caminho} ${r.status}`);
-    return r.json() as Promise<any>; // eslint-disable-line @typescript-eslint/no-explicit-any
-  };
   const cx = await conexao();
   const comGrupos = cx.grupos ? await cx.grupos().catch(() => false) : false;
-  const chats: any[] = await chamar('/chat/findChats', {}).catch(() => []); // eslint-disable-line @typescript-eslint/no-explicit-any
-  const limite = +desde / 1000;
-  const recentes = (Array.isArray(chats) ? chats : [])
-    .filter((c) => {
-      const jid = String(c.remoteJid ?? c.id ?? '');
-      if (!jid || /@broadcast$|@newsletter$|status@/.test(jid)) return false;
-      if (jid.endsWith('@g.us') && !comGrupos) return false;
-      const t = Number(c.lastMessage?.messageTimestamp ?? 0) || +new Date(c.updatedAt ?? 0) / 1000;
-      return t >= limite;
-    })
-    .slice(0, 80);
-  // Conversas "@lid" já conhecidas: o número de verdade vem do Hub.
   const conhecidas = new Map((await q<{ jid: string; telefone: string }>('select jid, telefone from wa_conversas where jid is not null')).map((c) => [c.jid, c.telefone]));
   const antes = Number((await q1<{ n: string }>('select count(*) n from wa_mensagens'))?.n ?? 0);
-  ultimo = { conversasNoServidor: Array.isArray(chats) ? chats.length : -1, comMovimento: recentes.length, mensagensVistas: 0, exemplo: Array.isArray(chats) && chats[0] ? Object.keys(chats[0]).join(',') : '' };
-  for (const c of recentes) {
-    const jid = String(c.remoteJid ?? c.id);
-    const j = await chamar('/chat/findMessages', { where: { key: { remoteJid: jid } }, page: 1, offset: 50 }).catch(() => null);
-    const regs: any[] = (Array.isArray(j) ? j : j?.messages?.records ?? []).filter((x: any) => (x?.key?.remoteJid ?? jid) === jid && Number(x?.messageTimestamp ?? 0) >= limite); // eslint-disable-line @typescript-eslint/no-explicit-any
-    ultimo.mensagensVistas += regs.length;
-    if (!regs.length) continue;
-    const tel = conhecidas.get(jid);
-    for (const x of regs) if (tel && x.key && jid.endsWith('@lid')) x.key.remoteJidAlt = x.key.remoteJidAlt ?? `${tel}@s.whatsapp.net`;
+  const limite = +desde;
+  const resumo = { conversasNoServidor: 0, comMovimento: 0, mensagensVistas: 0, exemplo: '' };
+  const conversas = new Set<string>();
+  const porPagina = 250;
+  for (let pagina = 1; pagina <= 40; pagina++) {
+    const r = await fetch(`${cr.url}/chat/findMessages/${encodeURIComponent(cr.instancia)}`, {
+      method: 'POST',
+      headers: { apikey: cr.chave, 'content-type': 'application/json' },
+      body: JSON.stringify({ where: { messageTimestamp: { gte: desde.toISOString(), lte: new Date().toISOString() } }, page: pagina, offset: porPagina }),
+      signal: AbortSignal.timeout(120_000),
+    });
+    if (!r.ok) { resumo.exemplo = `findMessages ${r.status}`; break; }
+    const j = (await r.json()) as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+    const bloco = j.messages ?? j;
+    const registros: any[] = Array.isArray(bloco?.records) ? bloco.records : Array.isArray(bloco) ? bloco : []; // eslint-disable-line @typescript-eslint/no-explicit-any
+    if (!registros.length) break;
+    const regs = registros.filter((x) => {
+      const jid = String(x?.key?.remoteJid ?? '');
+      if (!jid || /@broadcast$|@newsletter$|status@/.test(jid)) return false;
+      if (jid.endsWith('@g.us') && !comGrupos) return false;
+      return Number(x.messageTimestamp ?? 0) * 1000 >= limite;
+    });
+    for (const x of regs) {
+      const jid = String(x.key.remoteJid);
+      conversas.add(jid);
+      const tel = conhecidas.get(jid);
+      if (tel && jid.endsWith('@lid')) x.key.remoteJidAlt = x.key.remoteJidAlt ?? `${tel}@s.whatsapp.net`;
+    }
+    resumo.mensagensVistas += regs.length;
     regs.sort((a, b) => Number(a.messageTimestamp) - Number(b.messageTimestamp));
-    await receber(lerEvolution({ event: 'messages.upsert', data: regs }));
+    if (regs.length) await receber(lerEvolution({ event: 'messages.upsert', data: regs }));
+    const total = Number(bloco?.pages ?? 0);
+    if ((total && pagina >= total) || registros.length < porPagina) break;
   }
+  resumo.comMovimento = conversas.size;
+  ultimo = resumo;
   const depois = Number((await q1<{ n: string }>('select count(*) n from wa_mensagens'))?.n ?? 0);
   await q('update wa_numero set conferido_ate=$1', [inicio]);
   return depois - antes;
