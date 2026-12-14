@@ -10,6 +10,8 @@ import { conexao, estadoNumero, numero, receber } from './whatsapp';
  *   (queda, Hub reiniciando em atualização) e grava as que faltam.
  */
 let rodando = false;
+/** Resumo da última conferência (para diagnóstico). */
+export let ultimo = { conversasNoServidor: 0, comMovimento: 0, mensagensVistas: 0, exemplo: '' };
 let volta = 0;
 
 export function iniciarVigia() {
@@ -80,10 +82,12 @@ export async function recuperar(desde: Date) {
   // Conversas "@lid" já conhecidas: o número de verdade vem do Hub.
   const conhecidas = new Map((await q<{ jid: string; telefone: string }>('select jid, telefone from wa_conversas where jid is not null')).map((c) => [c.jid, c.telefone]));
   const antes = Number((await q1<{ n: string }>('select count(*) n from wa_mensagens'))?.n ?? 0);
+  ultimo = { conversasNoServidor: Array.isArray(chats) ? chats.length : -1, comMovimento: recentes.length, mensagensVistas: 0, exemplo: Array.isArray(chats) && chats[0] ? Object.keys(chats[0]).join(',') : '' };
   for (const c of recentes) {
     const jid = String(c.remoteJid ?? c.id);
     const j = await chamar('/chat/findMessages', { where: { key: { remoteJid: jid } }, page: 1, offset: 50 }).catch(() => null);
     const regs: any[] = (Array.isArray(j) ? j : j?.messages?.records ?? []).filter((x: any) => (x?.key?.remoteJid ?? jid) === jid && Number(x?.messageTimestamp ?? 0) >= limite); // eslint-disable-line @typescript-eslint/no-explicit-any
+    ultimo.mensagensVistas += regs.length;
     if (!regs.length) continue;
     const tel = conhecidas.get(jid);
     for (const x of regs) if (tel && x.key && jid.endsWith('@lid')) x.key.remoteJidAlt = x.key.remoteJidAlt ?? `${tel}@s.whatsapp.net`;

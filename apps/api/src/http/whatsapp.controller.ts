@@ -8,7 +8,7 @@ import { caminhoMidia, linkMidia, linkValido, LIMITE_MIDIA, tipoPorMime } from '
 import { conectar, conexao, enviar, estadoNumero, garantirConversa, fonte, ligarWebhookExterno, lerWebhook, numero, receber, so } from '../servicos/wa/whatsapp';
 import { abrirChamado } from './suporte.controller';
 import { analisarConversa } from '../servicos/triagem';
-import { recuperar } from '../servicos/wa/vigia';
+import { recuperar, ultimo } from '../servicos/wa/vigia';
 import { existe, Publico, Sess, Sessao, validar } from './comum';
 
 const erro = (e: unknown) => {
@@ -31,7 +31,8 @@ export class WhatsappController {
   @Post('numero/recuperar')
   async recuperarMsgs(@Body() body: { horas?: number }) {
     const horas = Math.min(Math.max(Number(body?.horas) || 24, 1), 24 * 7);
-    return { recuperadas: await recuperar(new Date(Date.now() - horas * 3600_000)).catch(erro) };
+    const recuperadas = await recuperar(new Date(Date.now() - horas * 3600_000)).catch(erro);
+    return { recuperadas, ...ultimo };
   }
 
   @Get('numero/quedas')
